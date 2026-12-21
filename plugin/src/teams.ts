@@ -40,6 +40,27 @@ export function starter(name: keyof typeof templates): Team {
 		})),
 	};
 }
+// The built-in choice never occupies a saved slot or shadows an existing team.
+export function defaultTeam(saved: Team[]): Team {
+	const names = new Set(saved.map((team) => team.name.toLowerCase()));
+	let name = "Crew";
+	for (let i = 2; names.has(name.toLowerCase()); i++) name = `Crew ${i}`;
+	return {
+		name,
+		members: ["Researcher", "Builder", "Reviewer"].map((role, style) => ({
+			name: ["Ari", "Rio", "Sam"][style],
+			role,
+			style,
+			agent: "",
+			model: "",
+			persona: "",
+			instructions: "",
+		})),
+	};
+}
+export function teamOptions(saved: Team[]) {
+	return [...saved, defaultTeam(saved)];
+}
 function field(value: unknown, max: number, required = false) {
 	if (
 		typeof value !== "string" ||

@@ -16,6 +16,11 @@ function respond(result: unknown) {
 	console.log(JSON.stringify({ ok: true, result }));
 }
 switch (`${group} ${cmd}`) {
+	case "worktree current":
+		respond({
+			worktree: { id: "fixture", address: { worktree: "identity:sample" } },
+		});
+		break;
 	case "agent installed":
 		respond({ agents: [{ id: "codex" }, { id: "claude" }] });
 		break;

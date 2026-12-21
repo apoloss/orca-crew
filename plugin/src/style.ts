@@ -48,6 +48,13 @@ canvas{display:block;width:100%;height:auto;image-rendering:pixelated}
 .info{background:var(--surface);color:var(--accent)}
 .info b{font-size:12px}
 .success{color:var(--good)}
+.setupAction{display:inline-flex;flex:none;align-items:center;justify-content:center;gap:6px;min-width:94px;padding:6px 9px;font-size:12px;font-weight:600;border:1px solid var(--line);border-radius:7px}
+.pending:disabled{opacity:1;cursor:progress}
+.pending:before{content:"";width:10px;height:10px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%}
+.installed{color:var(--good);background:#38cc8a14;border-color:#38cc8a4d;border-radius:20px}
+@media(prefers-reduced-motion:no-preference){.pending:before{animation:spin .75s linear infinite}.installed{animation:appear .18s ease-out}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes appear{from{opacity:.4;transform:scale(.94)}}
 .mini{font:11px var(--mono);color:var(--accent);flex-shrink:0}
 .task{font-size:12px}
 .task summary{font-size:12px}

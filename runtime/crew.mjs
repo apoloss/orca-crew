@@ -12,6 +12,27 @@ import { join as join6 } from "node:path";
 import { promisify } from "node:util";
 
 // plugin/src/teams.ts
+function defaultTeam(saved) {
+  const names = new Set(saved.map((team) => team.name.toLowerCase()));
+  let name = "Crew";
+  for (let i = 2;names.has(name.toLowerCase()); i++)
+    name = `Crew ${i}`;
+  return {
+    name,
+    members: ["Researcher", "Builder", "Reviewer"].map((role, style) => ({
+      name: ["Ari", "Rio", "Sam"][style],
+      role,
+      style,
+      agent: "",
+      model: "",
+      persona: "",
+      instructions: ""
+    }))
+  };
+}
+function teamOptions(saved) {
+  return [...saved, defaultTeam(saved)];
+}
 function field(value, max, required = false) {
   if (typeof value !== "string" || value.length > max || /[\p{Cc}]/u.test(value.replaceAll(`
 `, "")) || required && !value.trim())
@@ -561,7 +582,8 @@ async function post(p, n, key, data, ask) {
 // team/scripts/crew.ts
 var execute = promisify(execFile);
 var cmd = process.env.ORCA_CLI_COMMAND || (process.env.ORCA_DEV_REPO_ROOT ? "orca-dev" : process.platform === "linux" ? "orca-ide" : "orca");
-var workspace = process.env.ORCA_WORKSPACE_ID || process.env.ORCA_WORKTREE_ID;
+var sessionWorkspace = process.env.ORCA_WORKSPACE_ID || process.env.ORCA_WORKTREE_ID;
+var workspace;
 var owner = createHash3("sha256").update(process.env.ORCA_TERMINAL_HANDLE || process.env.ORCA_TAB_ID || process.env.CODEX_THREAD_ID || "").digest("hex").slice(0, 20);
 var cwd = process.cwd();
 var id = () => randomBytes2(8).toString("hex");
@@ -811,10 +833,15 @@ async function main() {
     }
     return output(submit(readPlan(key), Number(index), args[0], data));
   }
-  if (!workspace || !(process.env.ORCA_TERMINAL_HANDLE || process.env.ORCA_TAB_ID || process.env.CODEX_THREAD_ID))
+  if (!sessionWorkspace || !(process.env.ORCA_TERMINAL_HANDLE || process.env.ORCA_TAB_ID || process.env.CODEX_THREAD_ID))
     throw Error("Open Crew in a local Orca chat first.");
+  const { worktree } = await orca(["worktree", "current"]);
+  const selector = worktree.address?.worktree;
+  if (sessionWorkspace !== worktree.id && sessionWorkspace !== selector)
+    throw Error("Different workspace");
+  workspace = selector?.startsWith("identity:") || selector?.startsWith("folder:") ? selector : sessionWorkspace;
   if (action === "teams")
-    return output(library(workspace).teams);
+    return output(teamOptions(library(workspace).teams));
   if (action === "mail" || action === "inbox") {
     const p = readPlan(key);
     if (p.workspace !== workspace)
@@ -840,7 +867,7 @@ async function main() {
     const raw = JSON.parse(readFileSync5(key === "-" ? 0 : key, "utf8"));
     let draft = createPlan(raw, await installed(), id(), cwd, owner, workspace);
     if (raw.team !== undefined) {
-      const team = library(workspace).teams.find((t) => t.name === raw.team);
+      const team = teamOptions(library(workspace).teams).find((t) => t.name === raw.team);
       if (!team)
         throw Error("Unknown team. Run teams first.");
       draft = applyTeam(draft, team, raw.members);

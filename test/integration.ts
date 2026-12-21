@@ -39,12 +39,13 @@ try {
 		spec: "test data",
 		deps: i === 2 ? [1, 2] : [],
 	}));
-	const lib = library("fixture", undefined, dir);
+	const lib = library("identity:sample", undefined, dir);
+	assert.equal(JSON.parse((await cli("teams")).stdout)[0].name, "Crew");
 	const team = starter("Engineering");
 	team.members[0].persona = "Careful";
 	team.members[0].instructions = "List the risks";
 	library(
-		"fixture",
+		"identity:sample",
 		{ op: "save", scope: lib.scope, rev: 0, previous: null, team },
 		dir,
 	);
@@ -60,6 +61,7 @@ try {
 	);
 	const { id } = JSON.parse((await cli("plan", input)).stdout);
 	const p = () => readPlan(id, dir);
+	assert.equal(p().workspace, "identity:sample");
 	const change = (fields: Intent) =>
 		store(edit(p(), { id, rev: p().rev, ...fields }), dir);
 	change({ op: "assign", index: 2, agent: "claude", model: "sample" });

@@ -2,6 +2,7 @@ import { portrait } from "./art.ts";
 import { nameOf } from "./core.ts";
 import { button, el, row, select } from "./elements.ts";
 import {
+	defaultTeam,
 	type Library,
 	type LibraryEdit,
 	starter,
@@ -43,6 +44,39 @@ export function editTeams(
 	}
 	function list() {
 		alert.textContent = "";
+		const builtin = defaultTeam(lib.teams);
+		const roster = el("div", "faces");
+		const roles = [
+			t("Researcher", "Investigación"),
+			t("Builder", "Desarrollo"),
+			t("Reviewer", "Revisión"),
+		];
+		for (const member of builtin.members) {
+			const pic = avatar(member.style);
+			pic.title = member.name;
+			roster.append(pic);
+		}
+		const preset = el("article", "task stack");
+		preset.append(
+			row(
+				el("strong", "", builtin.name),
+				el("span", "tag success", t("Default", "Predeterminado")),
+			),
+			row(
+				roster,
+				button(
+					t("Customize", "Personalizar"),
+					() => {
+						const copy = structuredClone(builtin);
+						copy.name = t("My Crew", "Mi equipo");
+						for (const m of copy.members) m.role = roles[m.style];
+						form(copy, null, 0);
+					},
+					"ghost",
+				),
+			),
+			el("p", "quiet", roles.join(" · ")),
+		);
 		const create = select(
 			t("Template", "Plantilla"),
 			["", ...Object.keys(templates)],
@@ -84,6 +118,7 @@ export function editTeams(
 					"Guardados en este proyecto. Cada plan conserva su copia.",
 				),
 			),
+			preset,
 			create,
 			button(
 				t("New team", "Nuevo equipo"),

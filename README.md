@@ -12,7 +12,7 @@ Plan work in a local chat, choose an agent for each task and watch your team in 
 
 1. In Orca, open **Settings → Plugins** and enable plugins. Choose **Add plugin → From a Git URL**. Paste the repository URL below.
 2. Review the publisher **apoloss** and the requested access, then install Crew.
-3. Open **Crew → Chat setup** in the sidebar. Choose **Install** beside Codex or Claude, check the destination and confirm. This adds a global skill for that client. You can set up both.
+3. Open **Crew → Chat setup** in the sidebar. Review the destination and choose **Install** beside Codex or Claude. This adds a global skill for that client. The panel shows **✓ Installed** and closes automatically. Reopen **Chat setup** to connect another client.
 4. Open a **new local chat** in your project. Try the example below. Use `$crew` in Codex or `/crew` in Claude when available.
 
 ```text
@@ -25,7 +25,7 @@ Review the goal, project, task instructions, dependencies and providers. Set one
 
 ## Teams and conversations
 
-Open **Teams** in a workspace. Pick Engineering, Product, Marketing, Startup or Research as a starting point, or build a team from scratch. Save up to 12 members per team. Set their names, roles, personalities, instructions, looks and optional provider and model. Leaving the provider unset keeps the original task selection.
+Every workspace includes **Crew**, a default team with a researcher, builder and reviewer. Apply it to any draft using your existing providers or select **Customize** in **Teams** to save a copy. Pick Engineering, Product, Marketing, Startup or Research as a starting point, or build a team from scratch. Save up to 12 members per team. Set their names, roles, personalities, instructions, looks and optional provider and model. Leaving the provider unset keeps the original task selection.
 
 Apply the team to a draft or ask for it by name in chat. Profiles repeat in order when there are more tasks than members. Choose a different member on any task before approving. Restoring the original assignments removes the preset. Editing or deleting a team leaves existing plans intact.
 
@@ -57,14 +57,14 @@ Apply the team to a draft or ask for it by name in chat. Profiles repeat in orde
 Beta para macOS con Orca 1.4.316 o posterior. Necesitás un chat local de Codex o Claude y al menos un agente con sesión iniciada y cuota disponible.
 
 1. En **Settings → Plugins → Add plugin → From a Git URL**, pegá `https://github.com/apoloss/orca-crew`. Revisá los permisos e instalá Crew.
-2. Abrí **Crew → Español → Configurar chat**. Elegí **Instalar** para Codex o Claude y confirmá la ruta de la skill.
+2. Abrí **Crew → Español → Configurar chat**. Revisá la ruta y elegí **Instalar** para Codex o Claude. El panel muestra **✓ Instalado** y se cierra solo. Volvé a **Configurar chat** para conectar el otro cliente.
 3. Abrí un chat nuevo en el proyecto. Probá con **$crew** en Codex o **/crew** en Claude.
 
 > Usá Crew con dos agentes. Que uno resuma el README y el otro compruebe las instrucciones de instalación. Solo lectura. Devolveme tres conclusiones con fuentes.
 
 Revisá los encargos y proveedores antes de pulsar **Aprobar y ejecutar**. Los agentes comparten la carpeta y consumen cuota de tus cuentas. Mantené el chat abierto. Si pasan cuatro minutos, escribí **seguí con Crew** en ese chat. Pausar o cancelar frena los próximos envíos. Pedí detener cada tarea activa por separado.
 
-En **Equipos** podés crear perfiles propios o partir de cinco plantillas. Guardá el equipo, pulsá **Listo** y elegí **Aplicar equipo** en un borrador. Ajustá los roles antes de aprobar. Los cambios posteriores en la plantilla se aplican a planes futuros.
+En **Equipos** siempre tenés **Crew** para investigación, desarrollo y revisión. Podés aplicarlo a un borrador, personalizar una copia, crear perfiles propios o partir de cinco plantillas. Guardá el equipo, pulsá **Listo** y elegí **Aplicar equipo** en un borrador. Ajustá los roles antes de aprobar. Los cambios posteriores en la plantilla se aplican a planes futuros.
 
 **Activar chat del equipo** habilita mensajes entre proveedores para ese plan. En **Sala de reunión** podés ver pedidos de ayuda, respuestas, ideas y objeciones. Los mensajes se leen durante el trabajo y no reactivan tareas terminadas. Las decisiones se consultan al coordinador del chat original.
 
@@ -78,7 +78,7 @@ Crew stores team profiles, chat history, plans, plaintext task briefs, receipts 
 
 ## Updates and removal
 
-Update through Orca, then open **Chat setup**. If **Update** appears, confirm it and start a new chat. A moved plugin can invalidate the old helper path. The skill points to the helper bundled with that release. Existing unrelated skills, symlinks and edited files are protected.
+Update through Orca, then open **Chat setup**. If **Update** appears, select it and start a new chat once you see **✓ Installed**. A moved plugin can invalidate the old helper path. The skill points to the helper bundled with that release. Existing unrelated skills, symlinks and edited files are protected.
 
 Before uninstalling the plugin, use **Chat setup → Remove** for each client. Crew writes only the selected skill files at `~/.agents/skills/crew/SKILL.md` (shared skill discovery including Codex) and `~/.claude/skills/crew/SKILL.md` (Claude). Other clients reading those folders may also see the skill. Removing the plugin alone leaves the skill files and local data in place. After all workers stop, review and remove any unwanted data separately.
 

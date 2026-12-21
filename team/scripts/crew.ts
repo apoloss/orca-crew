@@ -20,7 +20,7 @@ import {
 	root,
 	store,
 } from "../../plugin/src/store.ts";
-import { applyTeam, memberOf } from "../../plugin/src/teams.ts";
+import { applyTeam, memberOf, teamOptions } from "../../plugin/src/teams.ts";
 import {
 	evaluate,
 	inbox,
@@ -40,7 +40,9 @@ const cmd =
 		: process.platform === "linux"
 			? "orca-ide"
 			: "orca");
-const workspace = process.env.ORCA_WORKSPACE_ID || process.env.ORCA_WORKTREE_ID;
+const sessionWorkspace =
+	process.env.ORCA_WORKSPACE_ID || process.env.ORCA_WORKTREE_ID;
+let workspace: string;
 const owner = createHash("sha256")
 	.update(
 		process.env.ORCA_TERMINAL_HANDLE ||
@@ -365,7 +367,7 @@ async function main() {
 		return output(submit(readPlan(key), Number(index), args[0], data));
 	}
 	if (
-		!workspace ||
+		!sessionWorkspace ||
 		!(
 			process.env.ORCA_TERMINAL_HANDLE ||
 			process.env.ORCA_TAB_ID ||
@@ -373,7 +375,16 @@ async function main() {
 		)
 	)
 		throw Error("Open Crew in a local Orca chat first.");
-	if (action === "teams") return output(library(workspace).teams);
+	// Chat shells expose the checkout ID, while the panel receives Orca's stable workspace selector.
+	const { worktree } = await orca(["worktree", "current"]);
+	const selector = worktree.address?.worktree;
+	if (sessionWorkspace !== worktree.id && sessionWorkspace !== selector)
+		throw Error("Different workspace");
+	workspace =
+		selector?.startsWith("identity:") || selector?.startsWith("folder:")
+			? selector
+			: sessionWorkspace;
+	if (action === "teams") return output(teamOptions(library(workspace).teams));
 	if (action === "mail" || action === "inbox") {
 		const p = readPlan(key);
 		if (p.workspace !== workspace) throw Error("Different workspace");
@@ -405,7 +416,9 @@ async function main() {
 		const raw = JSON.parse(readFileSync(key === "-" ? 0 : key, "utf8"));
 		let draft = createPlan(raw, await installed(), id(), cwd, owner, workspace);
 		if (raw.team !== undefined) {
-			const team = library(workspace).teams.find((t) => t.name === raw.team);
+			const team = teamOptions(library(workspace).teams).find(
+				(t) => t.name === raw.team,
+			);
 			if (!team) throw Error("Unknown team. Run teams first.");
 			draft = applyTeam(draft, team, raw.members);
 		}

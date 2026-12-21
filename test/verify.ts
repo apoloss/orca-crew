@@ -18,11 +18,21 @@ import {
 	memberOf,
 	parseTeam,
 	starter,
+	teamOptions,
 	templates,
 } from "../plugin/src/teams.ts";
 
 import { lessons, normalizeReport } from "../team/scripts/feedback.ts";
 
+const builtin = teamOptions([])[0];
+assert.deepEqual(parseTeam(builtin), builtin);
+assert.equal(builtin.members.length, 3);
+assert.ok(builtin.members.every((m) => !m.agent && !m.model));
+assert.deepEqual(
+	teamOptions([builtin]).map((t) => t.name),
+	["Crew", "Crew 2"],
+);
+assert.equal(teamOptions([])[0].name, "Crew");
 const sample = {
 	kind: "bug",
 	area: "evidence",

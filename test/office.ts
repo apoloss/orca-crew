@@ -11,6 +11,7 @@ import {
 	type Plan,
 } from "../plugin/src/core.ts";
 import { roster } from "../plugin/src/roster.ts";
+import { configure, type Request } from "../plugin/src/setup.ts";
 import {
 	changeLibrary,
 	type Library,
@@ -95,11 +96,20 @@ try {
 		p = edit(p, action);
 		return { plans: [p] };
 	});
+	configure({ client: "codex", action: "install" }, temp);
+	let attempts = 0;
+	await page.exposeFunction("setup", async (req: Request | null) => {
+		if (req?.action === "install") {
+			if (++attempts === 1) throw Error("Write failed");
+			await new Promise((resolve) => setTimeout(resolve, 300));
+		}
+		return configure(req ?? undefined, temp);
+	});
 	await page.setContent(
 		'<!doctype html><html class="dark" lang="es"><body></body></html>',
 	);
 	await page.evaluate(
-		`window.orca={plugin:{request:(key,args)=>key==="crew.teams"?window.teams(args):key==="crew.thread"?Promise.resolve(window.mail||[]):key==="crew.setup"?Promise.resolve({version:"0.5.0",available:true,clients:{codex:"ready",claude:"absent"}}):key==="crew.change"?window.act(args):Promise.resolve({plans:window.latest||[]}),on:(_,handler)=>{window.publish=handler}}}`,
+		`window.orca={plugin:{request:(key,args)=>key==="crew.teams"?window.teams(args):key==="crew.thread"?Promise.resolve(window.mail||[]):key==="crew.setup"?window.setup(args):key==="crew.change"?window.act(args):Promise.resolve({plans:window.latest||[]}),on:(_,handler)=>{window.publish=handler}}}`,
 	);
 	await page.addScriptTag({ path: script });
 	const post = () =>
@@ -126,9 +136,34 @@ try {
 	await hit("English");
 	await hit("Chat setup");
 	await hit("Install");
-	await hit("Back");
+	await page.getByText(/Write failed/).waitFor();
+	assert.equal(await page.getByText("Confirm", { exact: true }).count(), 0);
+	await hit("Install");
+	await page.getByRole("button", { name: "Installing", exact: true }).waitFor();
+	assert.ok(await page.locator(".pending").isDisabled());
+	await page.locator(".installed").nth(1).waitFor();
+	assert.equal(attempts, 2);
+	assert.equal(configure(undefined, temp).clients.claude, "ready");
+	if (process.env.CREW_CAPTURE)
+		await page.screenshot({ path: resolve("evidence/installed.png") });
+	await page
+		.getByText("Connect Crew to a local chat")
+		.waitFor({ state: "hidden" });
 	await hit("Chat setup");
+	await page.getByRole("button", { name: "Remove" }).last().click();
+	await hit("Back");
+	assert.equal(configure(undefined, temp).clients.claude, "ready");
+	await page.getByRole("button", { name: "Remove" }).last().click();
+	await hit("Confirm");
+	await page.getByText("Install", { exact: true }).waitFor();
 	await hit("Español");
+	await hit("Instalar");
+	await page.locator(".installed").nth(1).waitFor();
+	await hit("Configurar chat");
+	await hit("Configurar chat");
+	await page.waitForTimeout(1600);
+	assert.equal(await page.getByText("✓ Instalado", { exact: true }).count(), 2);
+	await hit("Configurar chat");
 	// Simulate a missed worker notification during suspension.
 	await page.evaluate((fresh: Plan) => {
 		Object.assign(window, { latest: [fresh] });
@@ -244,7 +279,27 @@ try {
 	);
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await page.setViewportSize({ width: 360, height: 870 });
+	await page
+		.getByLabel("Aplicar equipo")
+		.selectOption({ label: "Crew · Predeterminado" });
+	await page
+		.getByText("Crew", { exact: true })
+		.and(page.locator(".mini"))
+		.waitFor();
+	assert.equal(p.assignment?.team.members[0].name, "Ari");
+	await page.getByLabel("Aplicar equipo").selectOption("none");
 	await hit("Equipos");
+	await page.getByText("Predeterminado", { exact: true }).waitFor();
+	assert.equal(await page.locator(".teamEditor .avatar").count(), 3);
+	if (process.env.CREW_CAPTURE)
+		await page.screenshot({ path: resolve("evidence/default-team.png") });
+	await hit("Personalizar");
+	assert.equal(
+		await page.getByLabel("Nombre del equipo").inputValue(),
+		"Mi equipo",
+	);
+	await hit("Descartar");
+	assert.equal(lib.teams.length, 0);
 	await page.getByLabel("Plantilla").selectOption("Research");
 	await page.getByLabel("Nombre del equipo").fill("Estudio");
 	await page.getByLabel("Nombre", { exact: true }).fill("Luna");

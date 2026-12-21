@@ -13,14 +13,16 @@ import {
 import type { Request, Setup } from "./setup.ts";
 import { css } from "./style.ts";
 import { avatar, editTeams } from "./team-editor.ts";
-import { type Library, memberOf } from "./teams.ts";
+import { type Library, memberOf, teamOptions } from "./teams.ts";
 
 let spanish = navigator.language.startsWith("es");
 const t = (en: string, es: string) => (spanish ? es : en);
 let setup: Setup | undefined;
-let setupOpen = false,
-	setupPending = false;
-let confirming: Request | undefined;
+let setupOpen = false;
+let pendingSetup: Request | "loading" | undefined;
+let confirmingRemoval: Request["client"] | undefined;
+let dismissSetup: number | undefined;
+let setupError = "";
 const status = () =>
 	spanish
 		? spanishStatus
@@ -598,21 +600,49 @@ function unsaved(p: Plan) {
 		(t, i) => t.state === "queued" && drafts.has(`${p.id}-${i + 1}`),
 	);
 }
+function toggleSetup(open: boolean) {
+	window.clearTimeout(dismissSetup);
+	setupOpen = open;
+	confirmingRemoval = undefined;
+	renderSettings();
+}
 async function checkSetup(req: Request | null = null) {
-	if (setupPending) return;
-	setupPending = true;
-	preferences.inert = true;
+	if (pendingSetup) return;
+	window.clearTimeout(dismissSetup);
+	pendingSetup = req ?? "loading";
+	setupError = "";
+	confirmingRemoval = undefined;
+	if (req) renderSettings();
 	try {
 		setup = await orca.plugin.request("crew.setup", req);
-		confirming = undefined;
-		if (req) setupOpen = true;
+		if (!req) {
+			const states = Object.values(setup.clients);
+			setupOpen = !states.includes("ready") || states.includes("outdated");
+		} else if (req.action === "install") {
+			if (setup.clients[req.client] !== "ready")
+				throw Error(
+					t(
+						"Could not verify installation.",
+						"No se pudo verificar la instalación.",
+					),
+				);
+			// A second install or manually reopening the card cancels the previous dismissal.
+			dismissSetup = window.setTimeout(() => {
+				const restoreFocus = !!preferences.querySelector(".info:focus-within");
+				toggleSetup(false);
+				if (restoreFocus)
+					preferences
+						.querySelector<HTMLButtonElement>("[aria-expanded]")
+						?.focus();
+			}, 1500);
+		}
 	} catch (e) {
-		error(e);
+		setupError = String(e);
+		setupOpen = true;
 	} finally {
-		setupPending = false;
-		preferences.inert = false;
-		renderSettings();
-		if (!plan()) render();
+		pendingSetup = undefined;
+		if (plan()) renderSettings();
+		else render();
 	}
 }
 function renderSettings() {
@@ -626,16 +656,9 @@ function renderSettings() {
 		"ghost",
 	);
 	const title = t("Chat setup", "Configurar chat");
-	const toggle = button(
-		title,
-		() => {
-			setupOpen = !setupOpen;
-			confirming = undefined;
-			renderSettings();
-		},
-		"ghost",
-	);
-	const ready = setup && Object.values(setup.clients).includes("ready");
+	const toggle = button(title, () => toggleSetup(!setupOpen), "ghost");
+	toggle.setAttribute("aria-expanded", String(setupOpen));
+	toggle.disabled = !!pendingSetup;
 	const teams = button(
 		t("Teams", "Equipos"),
 		() => {
@@ -645,12 +668,18 @@ function renderSettings() {
 		"ghost",
 	);
 	preferences.replaceChildren(row(teams, toggle, language));
-	if (
-		!setup ||
-		(!setupOpen && ready && !Object.values(setup.clients).includes("outdated"))
-	)
-		return;
+	if (!setupOpen) return;
 	const card = el("div", "info stack");
+	preferences.append(card);
+	if (setupError) {
+		const alert = el("p", "notice", setupError);
+		alert.setAttribute("role", "alert");
+		card.append(alert);
+	}
+	if (!setup) {
+		card.append(button(t("Retry", "Reintentar"), () => void checkSetup()));
+		return;
+	}
 	card.append(
 		el(
 			"strong",
@@ -661,8 +690,8 @@ function renderSettings() {
 			"p",
 			"quiet",
 			t(
-				"Choose where to install the crew skill. All projects for that client can use it. Open a new chat after setup.",
-				"Elegí dónde instalar la skill crew. Está disponible para todos los proyectos de ese cliente. Abrí un chat nuevo al terminar.",
+				"Install Crew for all projects in a client. Open a new chat to use it.",
+				"Instalá Crew para todos los proyectos de un cliente. Abrí un chat nuevo para usarlo.",
 			),
 		),
 	);
@@ -685,7 +714,8 @@ function renderSettings() {
 				: "~/.claude/skills/crew/SKILL.md";
 		const name = client === "codex" ? "Codex · $crew" : "Claude · /crew";
 		const line = row(el("strong", "", name));
-		card.append(line, el("p", "quiet", path));
+		const destination = row(el("p", "quiet", path));
+		card.append(line, destination);
 		if (state === "conflict") {
 			card.append(
 				el(
@@ -699,56 +729,64 @@ function renderSettings() {
 			);
 			continue;
 		}
-		if (state === "ready")
-			line.append(el("span", "success", `✓ ${setup.version}`));
-		const action = state === "ready" ? "remove" : "install";
-		const label =
-			state === "ready"
-				? t("Remove", "Quitar")
-				: state === "outdated"
-					? t("Update", "Actualizar")
-					: t("Install", "Instalar");
-		const start = button(
-			label,
+		const busy =
+			pendingSetup &&
+			pendingSetup !== "loading" &&
+			pendingSetup.client === client;
+		if (state !== "ready") {
+			const install = button(
+				busy
+					? t("Installing", "Instalando")
+					: state === "outdated"
+						? t("Update", "Actualizar")
+						: t("Install", "Instalar"),
+				() => void checkSetup({ client, action: "install" }),
+				busy ? "setupAction pending" : "setupAction",
+			);
+			install.disabled = !setup.available || !!pendingSetup;
+			install.setAttribute("aria-busy", String(!!busy));
+			line.append(install);
+			continue;
+		}
+		const badge = el(
+			"span",
+			"setupAction installed",
+			`✓ ${t("Installed", "Instalado")}`,
+		);
+		badge.title = `Crew ${setup.version}`;
+		badge.setAttribute("role", "status");
+		line.append(badge);
+		const remove = button(
+			busy ? t("Removing…", "Quitando…") : t("Remove", "Quitar"),
 			() => {
-				confirming = { client, action };
+				window.clearTimeout(dismissSetup);
+				confirmingRemoval = client;
 				renderSettings();
 			},
-			state === "ready" ? "ghost" : "",
+			"ghost",
 		);
-		start.disabled = !setup.available && action === "install";
-		line.append(start);
-		if (confirming?.client === client) {
-			const req = confirming;
+		remove.disabled = !!pendingSetup;
+		destination.append(remove);
+		if (confirmingRemoval === client) {
 			card.append(
 				el(
 					"p",
 					"",
-					action === "install"
-						? t(
-								"Write the bundled skill to this file?",
-								"¿Guardar la skill incluida en este archivo?",
-							)
-						: t(
-								"Remove this skill file and keep local plans?",
-								"¿Quitar la skill y conservar los planes locales?",
-							),
+					t(
+						"Remove this skill file and keep local plans?",
+						"¿Quitar la skill y conservar los planes locales?",
+					),
 				),
 				row(
+					button(t("Back", "Volver"), () => toggleSetup(true), "ghost"),
 					button(
-						t("Back", "Volver"),
-						() => {
-							confirming = undefined;
-							renderSettings();
-						},
-						"ghost",
+						t("Confirm", "Confirmar"),
+						() => void checkSetup({ client, action: "remove" }),
 					),
-					button(t("Confirm", "Confirmar"), () => void checkSetup(req)),
 				),
 			);
 		}
 	}
-	preferences.append(card);
 }
 function render() {
 	const y = details.dataset.plan === plan()?.id ? window.scrollY : 0;
@@ -820,40 +858,35 @@ function render() {
 		editable = draft || pause;
 	if (p.assignment) details.append(el("span", "mini", p.assignment.team.name));
 	if (draft) {
-		const options = library?.teams ?? [];
-		if (options.length || p.assignment) {
-			const menu = select(
-				t("Apply team", "Aplicar equipo"),
-				[
-					"",
-					...options.map((_, i) => String(i)),
-					...(p.assignment ? ["none"] : []),
-				],
-				(i) =>
-					i === ""
-						? t("Apply a team…", "Aplicar equipo…")
-						: i === "none"
-							? t("Restore original assignments", "Restaurar asignaciones")
-							: options[Number(i)].name,
+		const options = teamOptions(library?.teams ?? []);
+		const menu = select(
+			t("Apply team", "Aplicar equipo"),
+			[
 				"",
-				(i) => {
-					if (i)
-						void change(p, {
-							op: "team",
-							team: i === "none" ? null : options[Number(i)],
-						});
-				},
-			);
-			menu.className = "preset";
-			menu.disabled = unsaved(p);
-			details.append(menu);
-		} else
-			details.append(
-				button(
-					t("Create a reusable team", "Crear un equipo reutilizable"),
-					() => loadLibrary(true),
-				),
-			);
+				...options.map((_, i) => String(i)),
+				...(p.assignment ? ["none"] : []),
+			],
+			(i) =>
+				i === ""
+					? t("Apply a team…", "Aplicar equipo…")
+					: i === "none"
+						? t("Restore original assignments", "Restaurar asignaciones")
+						: options[Number(i)].name +
+							(Number(i) === options.length - 1
+								? t(" · Default", " · Predeterminado")
+								: ""),
+			"",
+			(i) => {
+				if (i)
+					void change(p, {
+						op: "team",
+						team: i === "none" ? null : options[Number(i)],
+					});
+			},
+		);
+		menu.className = "preset";
+		menu.disabled = unsaved(p);
+		details.append(menu);
 		const share = el("label", "share");
 		const box = el("input");
 		box.type = "checkbox";
