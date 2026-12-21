@@ -170,6 +170,8 @@ try {
 		document.dispatchEvent(new Event("visibilitychange"));
 	}, p);
 	await page.waitForSelector(".member.idle");
+	assert.equal(await page.getByText(p.cwd).count(), 0);
+	assert.equal(await page.getByText(p.id.slice(0, 6)).count(), 0);
 	assert.equal(await page.locator(".member.idle").count(), 6);
 	await page.getByLabel("Agente 1", { exact: true }).selectOption("cursor");
 	await page.waitForFunction(
@@ -248,6 +250,12 @@ try {
 	await post();
 	assert.equal(await page.locator(".task").count(), 0);
 	assert.equal(await page.getByText(p.result).count(), 0);
+	assert.equal(await page.getByText("Entregado", { exact: true }).count(), 1);
+	assert.equal(await page.locator(".plan").isVisible(), false);
+	await hit("English");
+	assert.equal(await page.getByText("Delivered", { exact: true }).count(), 1);
+	assert.equal(await page.locator(".plan").isVisible(), false);
+	await hit("Español");
 	assert.equal(await page.getByText("Ver encargo").count(), 0);
 	p = testPlan(["claude", "codex", "codex"]);
 	p.created += 1000;

@@ -15,6 +15,7 @@ export function visible(history: Plan[], workspace: string) {
 		.slice(0, 20)
 		.map((p) => ({
 			...p,
+			cwd: "",
 			owner: "",
 			workspace: "",
 			run: undefined,

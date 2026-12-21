@@ -63,6 +63,7 @@ try {
 	const other = { ...draft, workspace: "other", goal: "private" };
 	const rows = visible([other, draft], "workspace");
 	assert.equal(rows.length, 1);
+	assert.equal(rows[0].cwd, "");
 	assert.equal(rows[0].tasks[0].spec, "private spec");
 	assert.equal(
 		visible([{ ...draft, status: "running" }], "workspace")[0].tasks[0].spec,

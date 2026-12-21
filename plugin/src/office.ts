@@ -801,18 +801,6 @@ function render() {
 		}
 		return;
 	}
-	details.append(el("p", "quiet", `${p.cwd} · ${p.id.slice(0, 6)}`));
-	if (p.status === "done")
-		details.append(
-			el(
-				"p",
-				"success",
-				t(
-					"Verified. See the result in the original chat.",
-					"Verificado. Consultá el resultado en el chat original.",
-				),
-			),
-		);
 	if (snapshot.plans.length > 1)
 		details.append(
 			select(
