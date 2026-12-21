@@ -1,2 +1,88 @@
-# orca-crew
-Plan in chat, assign agents and follow their work in a pixel office for Orca.
+# Crew for Orca
+
+Plan work in a local chat, choose an agent for each task and watch your team in a pixel office. The original chat checks each result before the next task can start.
+
+[Instalación en español](#en-español) · [Latest release](https://github.com/apoloss/orca-crew/releases/latest) · [Report a problem](https://github.com/apoloss/orca-crew/issues)
+
+![Two agents working in Crew while the rest of the office sleeps](media/cover.png)
+
+## Install
+
+**Public beta for macOS and Orca desktop 1.4.316 or later.** Use a local workspace with Codex or Claude and at least one authenticated agent. You can use the same provider for several tasks. Providers use your own quota.
+
+1. In Orca, open **Settings → Plugins** and enable plugins. Choose **Add plugin → From a Git URL**. Paste the repository URL below.
+2. Review the publisher **apoloss** and the requested access, then install Crew.
+3. Open **Crew → Chat setup** in the sidebar. Choose **Install** beside Codex or Claude, check the destination and confirm. This adds a global skill for that client. You can set up both.
+4. Open a **new local chat** in your project. Try the example below. Use `$crew` in Codex or `/crew` in Claude when available.
+
+```text
+https://github.com/apoloss/orca-crew
+```
+
+> Use Crew with two agents. Have one summarize the README and the other check its setup instructions against this repository. Read only. Give me three findings with sources.
+
+Review the goal, project, task instructions, dependencies and providers. Set one to three parallel workers, optionally enter exact model IDs and press **Approve & run**. Keep the chat open. If the four-minute approval window expires, say **resume Crew** in that same chat.
+
+## How it works
+
+<img align="right" src="media/office.gif" alt="Simulated Crew session with a worker requesting attention" width="260">
+
+- **Plan** up to 20 tasks. Dependent tasks wait for verified results. Review [an example plan](media/planMode.png).
+- **Follow** a task by selecting its character. Sleeping seats include queued and completed work. A red exclamation mark indicates a [blocked task](media/block.png). The office shows Crew plans in the focused workspace.
+- **Pause or cancel** to prevent future batches. Tasks already starting or running can continue. To stop one, ask the original chat to stop that specific worker.
+- **Verify** results in the original chat. If a launch is uncertain, ask the coordinator to check its receipt before taking further action. Avoid creating a duplicate plan.
+- **Improve** handoffs with optional local worker feedback. The coordinator reviews suggestions and can try a predefined practice in a later plan in that directory.
+
+<br clear="right">
+
+## En español
+
+Beta para macOS con Orca 1.4.316 o posterior. Necesitás un chat local de Codex o Claude y al menos un agente con sesión iniciada y cuota disponible.
+
+1. En **Settings → Plugins → Add plugin → From a Git URL**, pegá `https://github.com/apoloss/orca-crew`. Revisá los permisos e instalá Crew.
+2. Abrí **Crew → Español → Configurar chat**. Elegí **Instalar** para Codex o Claude y confirmá la ruta de la skill.
+3. Abrí un chat nuevo en el proyecto. Probá con **$crew** en Codex o **/crew** en Claude.
+
+> Usá Crew con dos agentes. Que uno resuma el README y el otro compruebe las instrucciones de instalación. Solo lectura. Devolveme tres conclusiones con fuentes.
+
+Revisá los encargos y proveedores antes de pulsar **Aprobar y ejecutar**. Los agentes comparten la carpeta y consumen cuota de tus cuentas. Mantené el chat abierto. Si pasan cuatro minutos, escribí **seguí con Crew** en ese chat. Pausar o cancelar frena los próximos envíos. Pedí detener cada tarea activa por separado.
+
+## Access and data
+
+Crew uses Orca's **trusted worker** profile. The worker runs as your OS user with full local access. The **workspace:read** capability lets Crew identify the focused workspace and react to changes. The panel filters plans by workspace. Anyone running code under your OS account may have access to the same files.
+
+The chat helper uses the local Orca CLI. Agents share the current workspace. Give simultaneous writers different files. Each selected provider can receive your goal, that worker's instructions, reviewed practices and verified dependency summaries, plus any files its agent can read. Review these assignments and provider permissions before approving. Keep secrets out of plans.
+
+Crew stores plans, plaintext task briefs, receipts and optional feedback under `~/.local/state/orca-crew/v1/`. It does not send analytics. Feedback masking is best effort. Data stays until you remove it. Never include real private plans or receipts in public issues.
+
+## Updates and removal
+
+Update through Orca, then open **Chat setup**. If **Update** appears, confirm it and start a new chat. A moved plugin can invalidate the old helper path. The skill points to the helper bundled with that release. Existing unrelated skills, symlinks and edited files are protected.
+
+Before uninstalling the plugin, use **Chat setup → Remove** for each client. Crew writes only the selected skill files at `~/.agents/skills/crew/SKILL.md` (shared skill discovery including Codex) and `~/.claude/skills/crew/SKILL.md` (Claude). Other clients reading those folders may also see the skill. Removing the plugin alone leaves the skill files and local data in place. After all workers stop, review and remove any unwanted data separately.
+
+## Compatibility and development
+
+The panel supports English and Spanish. Some coordinator diagnostics are in Spanish. Windows, Linux, WSL and remote hosts have not been validated. The examples use simulated data. Offline tests exercise the built coordinator with a fake Orca CLI, a mock worker host and Chrome. They do not establish compatibility with every agent or account.
+
+For development use Bun 1.4.4, the Orca CLI and Chrome. For a nonstandard Chrome location set `CREW_CHROME`. The release includes readable JavaScript generated from `team/scripts/crew.ts`. Regenerate it whenever the helper or its imports change.
+
+```sh
+bun install --frozen-lockfile
+orca plugin types .
+bun type-check
+bun lint:fix
+bun run build
+bun run test:affected
+git diff --exit-code -- runtime/crew.mjs
+```
+
+Inspect a clean checkout before installing dependencies. Orca rejects symlinks in plugin content, including those inside a local node_modules folder.
+
+```sh
+orca plugin validate .
+orca plugin inspect .
+orca plugin release-entry .
+```
+
+Independent community plugin. [MIT license](LICENSE).

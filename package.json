@@ -1,0 +1,20 @@
+{
+  "name": "orca-crew",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "type-check": "tsc -p .",
+    "lint:fix": "biome check --write plugin/src team/scripts test",
+    "test": "orca plugin test . --json",
+    "test:office": "bun run test/office.ts",
+    "test:affected": "bun run test && bun run verify && orca plugin check . --json && bun run test:office",
+    "verify": "bun run test/verify.ts && bun run test/setup.ts && bun run test/integration.ts",
+    "build": "bun build team/scripts/crew.ts --target=node --outfile=runtime/crew.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.2",
+    "@types/node": "26.6.7",
+    "playwright-core": "^1.66.1",
+    "typescript": "5.9.3"
+  }
+}
