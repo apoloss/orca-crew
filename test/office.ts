@@ -379,13 +379,33 @@ try {
 		);
 	}, p.id);
 	await page.locator(".speech").waitFor();
-	await hit("Sala de reunión");
+	assert.equal(
+		await page
+			.getByRole("button", { name: /Sala de reunión|Meeting room/i })
+			.count(),
+		0,
+	);
+	assert.equal(
+		await page
+			.locator(".transcript article")
+			.first()
+			.locator("p")
+			.textContent(),
+		"¿Comparamos?",
+	);
+	assert.ok(
+		await page
+			.locator(".transcript")
+			.evaluate(
+				(el) => el.scrollHeight > el.clientHeight && el.clientHeight <= 180,
+			),
+	);
 	await page.getByText("¿Tenés la fuente original?").waitFor();
 	assert.equal(await page.locator(".transcript article").count(), 3);
 	if (process.env.CREW_CAPTURE) {
 		await page.evaluate(() => window.scrollTo(0, 0));
 		await page.screenshot({
-			path: resolve("evidence/room.png"),
+			path: resolve("evidence/chat.png"),
 			fullPage: true,
 		});
 	}
@@ -395,7 +415,8 @@ try {
 			() => document.documentElement.scrollWidth <= window.innerWidth,
 		),
 	);
-	await hit("Volver a la oficina");
+	await page.locator(".transcript .sender").first().click();
+	assert.equal(await page.locator(".spot[aria-pressed=true]").count(), 1);
 	await hit("Equipos");
 	await hit("Eliminar");
 	await hit("Eliminar equipo");

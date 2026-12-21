@@ -501,76 +501,13 @@ function paint(ctx: Ctx) {
 			for (let i = 0; i < 5; i++) box(x - 35 + i, y - 5 + i, 1, 9 - i * 2, 0);
 		}
 	}
-	return { background, station, head, rim, box, text, plant };
+	return { background, station, head, box };
 }
 export function portrait(ctx: Ctx, style: number) {
 	const { head, box } = paint(ctx);
 	box(0, 0, 26, 26, kits[style][0]);
 	box(5, 20, 16, 6, kits[style][1]);
 	head(12, 14, style, false, 4);
-}
-// The meeting view uses the same seat coordinates as the office for keyboard and pointer selection.
-export function meeting(
-	ctx: Ctx,
-	seats: Person[],
-	frame: number,
-	selected: string,
-	speaker: number,
-) {
-	const { background, head, rim, box, text, plant } = paint(ctx);
-	background(frame);
-	rim(66, 58, 52, 149, "#875052");
-	rim(66, 55, 52, 148, "#f8be74");
-	rim(69, 58, 46, 142, "#b77054");
-	for (let r = 0; r < 12; r++) box(70, 60 + r * 12, 44, 1, "#944e45");
-	for (let i = 0; i < seats.length; i++) {
-		const s = seats[i],
-			{ x, y } = seatPosition(i),
-			x2 = i % 2 ? 104 : 76;
-		const color = kits[s.style % 6];
-		rim(x - 12, y - 9, 25, 26, color[0]);
-		rim(x - 10, y, 21, 14, color[1]);
-		box(x - 4, y + 2, 8, 8, color[2]);
-		const side = i % 2 ? -1 : 1;
-		for (const sign of [-1, 1]) {
-			const armY = y + 6 + sign * 5;
-			const reach =
-				s.index === speaker && sign === -1 && frame % 12 > 5 ? 3 : 0;
-			rim(x + side * 10 - 3, armY - 3, 8, 6, color[1]);
-			rim(x + side * (15 + reach) - 2, armY - 3, 5, 5, light);
-		}
-		head(
-			x,
-			y - 4 + Number(s.index === speaker && frame % 10 > 5),
-			s.style,
-			false,
-			frame + i * 3,
-		);
-		rim(x2 - 5, y - 6, 11, 16, "#fff1d5");
-		box(x2 - 3, y - 3, 7, 1, wood);
-		box(x2 - 3, y, 5, 1, wood);
-		rim(x2 - 3, y + 11, 6, 6, color[2]);
-		text(
-			x,
-			y + 20,
-			s.name.slice(0, 13),
-			s.id === selected ? ink : white,
-			s.id === selected ? light : ink,
-		);
-	}
-	// Meeting notes, coffee and a planter on the shared table.
-	rim(78, 145, 25, 33, white);
-	box(80, 148, 21, 3, "#68567c");
-	for (let line = 0; line < 4; line++)
-		box(81, 154 + line * 4, 14 + (line % 2) * 4, 1, wood);
-	rim(91, 169, 12, 10, "#ffce6b");
-	box(93, 172, 7, 1, wood);
-	for (const y of [95, 184]) {
-		rim(90, y + 2, 3, 4, white);
-		rim(84, y, 7, 8, white);
-		box(85, y + 1, 5, 3, wood);
-	}
-	plant(86, 104);
 }
 export function draw(
 	ctx: Ctx,

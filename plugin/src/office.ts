@@ -1,4 +1,4 @@
-import { draw, H, meeting, W } from "./art.ts";
+import { draw, H, W } from "./art.ts";
 import { type Intent, nameOf, type Plan, type Task } from "./core.ts";
 import { button, el, row, select } from "./elements.ts";
 import { label, type Message } from "./messages.ts";
@@ -59,11 +59,10 @@ warning.setAttribute("role", "alert");
 warning.hidden = true;
 const preferences = el("section", "stack");
 const editor = el("section", "stack teamEditor");
-const feed = el("div", "stack room");
+const feed = el("div", "stack chat");
 main.append(preferences, warning, editor, board, feed, details);
 let library: Library | undefined;
-let room = false,
-	mail: Message[] = [],
+let mail: Message[] = [],
 	threadPlan = "",
 	latest = 0;
 async function loadLibrary(open = false) {
@@ -113,35 +112,13 @@ async function readThread() {
 	}
 }
 function conversation(p: Plan) {
-	const last = mail.at(-1);
-	const toggle = button(
-		room
-			? t("Back to office", "Volver a la oficina")
-			: t("Meeting room", "Sala de reunión"),
-		() => {
-			room = !room;
-			office();
-		},
-	);
+	if (!mail.length) return;
 	const heading = el(
 		"strong",
 		"",
 		`${t("Team chat", "Chat del equipo")} · ${mail.length}`,
 	);
-	feed.append(row(heading, toggle));
-	if (!last) {
-		feed.append(
-			el(
-				"p",
-				"quiet",
-				t(
-					"Messages will appear here. Agents read them at checkpoints.",
-					"Acá vas a ver los mensajes. Los agentes los leen al revisar sus avances.",
-				),
-			),
-		);
-		return;
-	}
+	feed.append(heading);
 	const labels = {
 		help: t("Help", "Ayuda"),
 		answer: t("Answer", "Respuesta"),
@@ -151,7 +128,7 @@ function conversation(p: Plan) {
 	};
 	const messages = el("div", "stack transcript");
 	messages.setAttribute("role", "log");
-	for (const msg of room ? mail.slice().reverse() : [last]) {
+	for (const msg of mail.slice().reverse()) {
 		const line = el("article", "task stack");
 		const sendTo =
 			msg.to === "room"
@@ -224,8 +201,7 @@ function plan() {
 function paint() {
 	if (!pen) return;
 	const f = reduced.matches ? 0 : frame;
-	if (room) meeting(pen, seated, f, focus, (mail.at(-1)?.from ?? 0) - 1);
-	else draw(pen, seated, f, focus);
+	draw(pen, seated, f, focus);
 }
 // Six frames a second keep the animation legible at the original pixel scale.
 setInterval(() => {
@@ -334,7 +310,6 @@ function office() {
 	if (threadPlan !== channel) {
 		threadPlan = channel;
 		mail = [];
-		room = false;
 		void readThread();
 	}
 	feed.replaceChildren();

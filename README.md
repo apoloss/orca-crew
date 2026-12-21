@@ -29,15 +29,15 @@ Every workspace includes **Crew**, a default team with a researcher, builder and
 
 Apply the team to a draft or ask for it by name in chat. Profiles repeat in order when there are more tasks than members. Choose a different member on any task before approving. Restoring the original assignments removes the preset. Editing or deleting a team leaves existing plans intact.
 
-**Enable team chat** is off by default. Switch it on in the draft to let these workers ask one another for help, answer, propose ideas and challenge assumptions. Select **Meeting room** for the full history. Select a sender to focus their seat. The last message appears over the speaker.
+**Enable team chat** is off by default. Switch it on in the draft to let these workers ask one another for help, answer, propose ideas and challenge assumptions. Scroll through **Team chat** below the office to read earlier messages. Select a sender to focus their seat. The last message appears over the speaker.
 
 - Mail is asynchronous. Workers check their local inbox at the start, during handoff and before reporting. A note does not wake a finished worker or guarantee a reply. Use task dependencies for required inputs.
 - Workers can send up to six messages of 300 characters each. A decision request uses Orca's native question flow to reach the coordinator, who can ask you in the original chat. A failed delivery stays marked for review.
-- The panel and coordinator can read the entire thread, including direct notes. Providers can receive role instructions, messages addressed to them and room discussions. Keep private data out of profiles and messages. No message can approve a task or unlock dependencies.
+- The panel and coordinator can read the entire thread, including direct notes. Providers can receive role instructions, messages addressed to them and team discussions. Keep private data out of profiles and messages. No message can approve a task or unlock dependencies.
 
 <p>
 <img src="media/team.png" width="300" alt="An example team with a custom research profile and pixel portraits">
-<img src="media/room.png" width="300" alt="Meeting room showing three workers and a simulated conversation">
+<img src="media/chat.png" width="300" alt="Office with three workers and a simulated conversation">
 </p>
 
 ## How it works
@@ -66,7 +66,7 @@ Revisá los encargos y proveedores antes de pulsar **Aprobar y ejecutar**. Los a
 
 En **Equipos** siempre tenés **Crew** para investigación, desarrollo y revisión. Podés aplicarlo a un borrador, personalizar una copia, crear perfiles propios o partir de cinco plantillas. Guardá el equipo, pulsá **Listo** y elegí **Aplicar equipo** en un borrador. Ajustá los roles antes de aprobar. Los cambios posteriores en la plantilla se aplican a planes futuros.
 
-**Activar chat del equipo** habilita mensajes entre proveedores para ese plan. En **Sala de reunión** podés ver pedidos de ayuda, respuestas, ideas y objeciones. Los mensajes se leen durante el trabajo y no reactivan tareas terminadas. Las decisiones se consultan al coordinador del chat original.
+**Activar chat del equipo** habilita mensajes entre proveedores para ese plan. En **Chat del equipo**, debajo de la oficina, podés ver pedidos de ayuda, respuestas, ideas y objeciones. Los mensajes se leen durante el trabajo y no reactivan tareas terminadas. Las decisiones se consultan al coordinador del chat original.
 
 ## Access and data
 
@@ -84,7 +84,7 @@ Before uninstalling the plugin, use **Chat setup → Remove** for each client. C
 
 ## Compatibility and development
 
-The panel supports English and Spanish. Some coordinator diagnostics are in Spanish. Windows, Linux, WSL and remote hosts have not been validated. The examples use simulated data. The team and meeting screenshots use a simulated Spanish-language plan. Offline tests exercise the built coordinator with a fake Orca CLI, a mock worker host and Chrome. They do not establish compatibility with every agent or account.
+The panel supports English and Spanish. Some coordinator diagnostics are in Spanish. Windows, Linux, WSL and remote hosts have not been validated. The examples use simulated data. The team and chat screenshots use a simulated Spanish-language plan. Offline tests exercise the built coordinator with a fake Orca CLI, a mock worker host and Chrome. They do not establish compatibility with every agent or account.
 
 For development use Bun 1.4.4, the Orca CLI and Chrome. For a nonstandard Chrome location set `CREW_CHROME`. The release includes readable JavaScript generated from `team/scripts/crew.ts`. Regenerate it whenever the helper or its imports change.
 
