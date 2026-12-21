@@ -1,5 +1,5 @@
 // Use the same shell-safe command in the installed skill and optional worker feedback.
-export const version = "0.4.0";
+export const version = "0.5.0";
 export function launchCommand(
 	executable: string,
 	module: string,

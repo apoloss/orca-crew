@@ -16,6 +16,11 @@ function respond(result: unknown) {
 	console.log(JSON.stringify({ ok: true, result }));
 }
 switch (`${group} ${cmd}`) {
+	case "worktree current":
+		respond({
+			worktree: { id: "fixture", address: { worktree: "identity:sample" } },
+		});
+		break;
 	case "agent installed":
 		respond({ agents: [{ id: "codex" }, { id: "claude" }] });
 		break;
@@ -23,13 +28,19 @@ switch (`${group} ${cmd}`) {
 		respond({
 			plugins: [
 				{ pluginKey: "local.crew", version: "0.3.0", status: "running" },
-				{ pluginKey: "apoloss.crew", version: "0.4.0", status: "idle" },
+				{ pluginKey: "apoloss.crew", version: "0.5.0", status: "idle" },
 			],
 		});
 		break;
 	case "plugin open":
 		if (args[0] !== "apoloss.crew") throw Error("Unexpected plugin");
 		respond({});
+		break;
+	case "orchestration ask":
+		appendFileSync(`${file}.questions`, `${arg("--question")}\n`);
+		if (arg("--question").endsWith("Unknown delivery"))
+			throw Error("uncertain");
+		respond({ id: "msg_fixture" });
 		break;
 	case "orchestration run-create":
 		respond({ runId: "run_fixture" });

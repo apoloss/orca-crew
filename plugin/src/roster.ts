@@ -1,4 +1,5 @@
 import { nameOf, type Plan, type Task } from "./core.ts";
+import { memberOf } from "./teams.ts";
 
 export type Mood = "idle" | "working" | "starting" | "blocked" | "unknown";
 export type Person = {
@@ -35,6 +36,24 @@ export function moodOf(plan: Plan, t?: Task): Mood {
 // so two simultaneous dispatches never share an activity indicator.
 export function roster(p?: Plan): Person[] {
 	if (!p) return [];
+	if (p.assignment) {
+		const copies = new Map<string, number>();
+		return p.tasks.map((task, index) => {
+			const m = memberOf(p, index);
+			if (!m) throw Error("Missing profile");
+			const copy = copies.get(m.name) ?? 0;
+			copies.set(m.name, copy + 1);
+			return {
+				id: `task-${index}`,
+				name: m.name + (copy ? ` ${copy + 1}` : ""),
+				style: m.style,
+				agent: task.agent,
+				task,
+				index,
+				mood: moodOf(p, task),
+			};
+		});
+	}
 	const ids = [...new Set([...p.agents, ...p.tasks.map((t) => t.agent)])];
 	const group = (agent: string, copy: number, index?: number): Person => {
 		const task = index === undefined ? undefined : p.tasks[index];

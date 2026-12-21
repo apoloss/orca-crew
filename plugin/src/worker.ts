@@ -1,6 +1,8 @@
 import { type FSWatcher, watch } from "node:fs";
 import type { OrcaWorkerApi } from "orca/worker";
 import { edit, type Plan } from "./core.ts";
+import { library } from "./library.ts";
+import { thread } from "./mailbox.ts";
 import { configure } from "./setup.ts";
 import { folder, plans, readPlan, store } from "./store.ts";
 
@@ -13,6 +15,7 @@ export function visible(history: Plan[], workspace: string) {
 		.slice(0, 20)
 		.map((p) => ({
 			...p,
+			cwd: "",
 			owner: "",
 			workspace: "",
 			run: undefined,
@@ -54,6 +57,23 @@ export default function activate(orca: OrcaWorkerApi) {
 	};
 	orca.panels.handle("crew.setup", (r) => configure(r ?? undefined));
 	orca.panels.handle("crew.list", list);
+	orca.panels.handle("crew.teams", async (req) => {
+		const ctx = await context();
+		if (!ctx?.workspaceId)
+			throw Error("Choose a workspace / Elegí un proyecto");
+		return library(ctx.workspaceId, req ?? undefined);
+	});
+	orca.panels.handle("crew.thread", async ({ id }) => {
+		const ctx = await context();
+		const plan = readPlan(id);
+		if (
+			!ctx?.workspaceId ||
+			plan.workspace !== ctx.workspaceId ||
+			!plan.conversation
+		)
+			return [];
+		return thread(id);
+	});
 	orca.panels.handle("crew.change", async (a) => {
 		try {
 			const ctx = await context();
@@ -75,7 +95,9 @@ export default function activate(orca: OrcaWorkerApi) {
 		invalidate(true);
 	});
 	watcher = watch(folder(), { persistent: false }, (_, f) => {
-		if (f?.endsWith(".json")) invalidate();
+		if (f?.endsWith(".json") && !f.startsWith("teams-")) invalidate();
+		if (f?.endsWith(".room"))
+			orca.panels.post("crew.updated", { reset: false, room: f.slice(0, -5) });
 	});
 	watcher.on("error", () => invalidate());
 }

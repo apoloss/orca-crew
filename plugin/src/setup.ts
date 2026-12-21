@@ -6,7 +6,6 @@ import {
 	readdirSync,
 	readFileSync,
 	renameSync,
-	rmdirSync,
 	unlinkSync,
 	writeFileSync,
 } from "node:fs";
@@ -22,7 +21,7 @@ export type Setup = {
 	version: string;
 	available: boolean;
 };
-export type Request = { client: Client; action: "install" | "remove" };
+export type Request = { client: Client; action: "install" };
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 const base = fileURLToPath(new URL("../../", import.meta.url));
 export function skillText(command: string) {
@@ -81,13 +80,10 @@ export function configure(request?: Request, home = homedir()): Setup {
 	const expected = skillText(launchCommand(executable, runtime, electron));
 	if (request) {
 		const { client, action } = request;
-		if (
-			(client !== "codex" && client !== "claude") ||
-			(action !== "install" && action !== "remove")
-		)
+		if ((client !== "codex" && client !== "claude") || action !== "install")
 			throw Error("Invalid setup request");
-		if (!available && action === "install") throw Error("Runtime unavailable");
-		const state = inspect(home, client, expected, action === "install");
+		if (!available) throw Error("Runtime unavailable");
+		const state = inspect(home, client, expected, true);
 		if (state === "conflict") throw Error("Existing skill is protected");
 		const dir = join(
 				home,
@@ -96,12 +92,9 @@ export function configure(request?: Request, home = homedir()): Setup {
 				"crew",
 			),
 			path = join(dir, "SKILL.md");
-		if (action === "remove" && state !== "absent") {
-			unlinkSync(path);
-			if (!readdirSync(dir).length) rmdirSync(dir);
-		} else if (action === "install" && state === "absent") {
+		if (state === "absent") {
 			writeFileSync(path, expected, { mode: 0o600, flag: "wx" });
-		} else if (action === "install" && state === "outdated") {
+		} else if (state === "outdated") {
 			const tmp = join(dir, randomUUID());
 			writeFileSync(tmp, expected, { mode: 0o600, flag: "wx" });
 			try {

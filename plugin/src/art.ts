@@ -170,7 +170,9 @@ function paint(ctx: Ctx) {
 				if (s !== ".") dot(x + i, y + j, colors[Number(s)]);
 	}
 	function text(x: number, y: number, s: string, c: Color, bg?: Color) {
-		const letters = [...s.toUpperCase()].map((a) => font[a] ?? font["?"]);
+		const letters = [
+			...s.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase(),
+		].map((a) => font[a] ?? font["?"]);
 		const width = letters.reduce((w, g) => w + g.width + 1, -1);
 		let left = x - Math.floor(width / 2);
 		if (bg !== undefined) {
@@ -499,7 +501,13 @@ function paint(ctx: Ctx) {
 			for (let i = 0; i < 5; i++) box(x - 35 + i, y - 5 + i, 1, 9 - i * 2, 0);
 		}
 	}
-	return { background, station };
+	return { background, station, head, box };
+}
+export function portrait(ctx: Ctx, style: number) {
+	const { head, box } = paint(ctx);
+	box(0, 0, 26, 26, kits[style][0]);
+	box(5, 20, 16, 6, kits[style][1]);
+	head(12, 14, style, false, 4);
 }
 export function draw(
 	ctx: Ctx,

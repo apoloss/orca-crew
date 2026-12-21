@@ -1,3 +1,4 @@
+import { type Assignment, applyTeam, assignRole, type Team } from "./teams.ts";
 export type Task = {
 	title: string;
 	spec: string;
@@ -15,6 +16,8 @@ export type Practice =
 	| "ownership"
 	| "communication";
 export type Plan = {
+	assignment?: Assignment;
+	conversation?: boolean;
 	lessons?: Array<{
 		area: Practice;
 		plan: string;
@@ -42,15 +45,14 @@ export type Plan = {
 	owner: string;
 	workspace: string;
 };
-export type Action = {
-	id: string;
-	rev: number;
-	op: "approve" | "pause" | "resume" | "cancel" | "assign" | "limit";
-	index?: number;
-	agent?: string;
-	model?: string;
-	limit?: number;
-};
+export type Intent =
+	| { op: "team"; team: Team | null }
+	| { op: "role"; index: number; member: number }
+	| { op: "conversation"; enabled: boolean }
+	| { op: "approve" | "pause" | "resume" | "cancel" }
+	| { op: "assign"; index: number; agent: string; model?: string }
+	| { op: "limit"; limit: number };
+export type Action = { id: string; rev: number } & Intent;
 export const nameOf = (s: string) =>
 	(
 		({
@@ -131,6 +133,16 @@ export function edit(plan: Plan, a: Action): Plan {
 	const p = structuredClone(plan);
 	const editable = p.status === "draft" || p.status === "paused";
 	switch (a.op) {
+		case "team":
+			return { ...applyTeam(p, a.team), rev: p.rev + 1 };
+		case "role":
+			assignRole(p, a.index - 1, a.member);
+			break;
+		case "conversation":
+			if (p.status !== "draft" || typeof a.enabled !== "boolean")
+				throw Error("Locked / Confirmado");
+			p.conversation = a.enabled;
+			break;
 		case "assign": {
 			const t = p.tasks[(a.index ?? 0) - 1];
 			if (!editable || !t || t.state !== "queued")

@@ -14,6 +14,8 @@ test("rechaza un id ajeno al directorio", async () => {
 			},
 		}),
 	});
+	const teams = await w.request("crew.teams", null);
+	assert.ok(teams.scope.length === 64);
 	const setup = await w.request("crew.setup", null);
 	assert.ok(setup.available);
 	const r = await w.request("crew.change", {

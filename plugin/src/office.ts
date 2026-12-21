@@ -1,5 +1,7 @@
 import { draw, H, W } from "./art.ts";
-import { type Action, nameOf, type Plan, type Task } from "./core.ts";
+import { type Intent, nameOf, type Plan, type Task } from "./core.ts";
+import { button, el, row, select } from "./elements.ts";
+import { label, type Message } from "./messages.ts";
 import type { Snapshot } from "./protocol.ts";
 import {
 	type Person,
@@ -10,13 +12,16 @@ import {
 } from "./roster.ts";
 import type { Request, Setup } from "./setup.ts";
 import { css } from "./style.ts";
+import { avatar, editTeams } from "./team-editor.ts";
+import { type Library, memberOf, teamOptions } from "./teams.ts";
 
 let spanish = navigator.language.startsWith("es");
 const t = (en: string, es: string) => (spanish ? es : en);
 let setup: Setup | undefined;
-let setupOpen = false,
-	setupPending = false;
-let confirming: Request | undefined;
+let setupOpen = false;
+let pendingSetup: Request | "loading" | undefined;
+let dismissSetup: number | undefined;
+let setupError = "";
 const status = () =>
 	spanish
 		? spanishStatus
@@ -43,42 +48,6 @@ const steps = () => ({
 	accepted: t("Verified", "Verificada"),
 	blocked: t("Blocked", "Bloqueada"),
 });
-const el = <K extends keyof HTMLElementTagNameMap>(
-	tag: K,
-	cls = "",
-	text = "",
-) => {
-	const node = document.createElement(tag);
-	node.className = cls;
-	if (text) node.textContent = text;
-	return node;
-};
-function row(...children: HTMLElement[]) {
-	const r = el("div", "row");
-	r.append(...children);
-	return r;
-}
-function button(s: string, fn: () => unknown, cls = "") {
-	const b = el("button", cls, s);
-	b.type = "button";
-	b.onclick = () => fn();
-	return b;
-}
-function select(
-	label: string,
-	items: string[],
-	format: (x: string) => string,
-	value: string,
-	change: (v: string) => void,
-) {
-	const s = el("select");
-	s.setAttribute("aria-label", label);
-	for (const x of items) s.add(new Option(format(x), x));
-	s.value = value;
-	s.onchange = () => change(s.value);
-	return s;
-}
-
 document.head.append(el("style", "", css));
 const main = el("main", "stack");
 document.body.append(main);
@@ -88,7 +57,127 @@ const warning = el("p", "notice");
 warning.setAttribute("role", "alert");
 warning.hidden = true;
 const preferences = el("section", "stack");
-main.append(preferences, warning, board, details);
+const editor = el("section", "stack teamEditor");
+const feed = el("div", "stack chat");
+main.append(preferences, warning, editor, board, feed, details);
+let library: Library | undefined;
+let mail: Message[] = [],
+	threadPlan = "",
+	latest = 0;
+async function loadLibrary(open = false) {
+	const epoch = generation;
+	try {
+		const data = await orca.plugin.request("crew.teams", null);
+		if (epoch !== generation) return;
+		library = data;
+		if (open) {
+			editTeams(
+				editor,
+				data,
+				plan()?.agents ?? [
+					"codex",
+					"claude",
+					"grok",
+					"cursor",
+					"omp",
+					"antigravity",
+				],
+				t,
+				(lib) => {
+					if (epoch !== generation) return;
+					library = lib;
+					editor.replaceChildren();
+					render();
+				},
+			);
+		} else if (plan()?.status === "draft") render();
+	} catch (e) {
+		if (open) error(e);
+	}
+}
+async function readThread() {
+	const p = plan();
+	const seq = ++latest;
+	if (!p?.conversation) return;
+	try {
+		const list = await orca.plugin.request("crew.thread", { id: p.id });
+		if (seq !== latest || p.id !== plan()?.id) return;
+		if (JSON.stringify(list) !== JSON.stringify(mail)) {
+			mail = list;
+			office();
+		}
+	} catch (e) {
+		if (seq === latest) error(e);
+	}
+}
+function conversation(p: Plan) {
+	if (!mail.length) return;
+	const heading = el(
+		"strong",
+		"",
+		`${t("Team chat", "Chat del equipo")} · ${mail.length}`,
+	);
+	feed.append(heading);
+	const labels = {
+		help: t("Help", "Ayuda"),
+		answer: t("Answer", "Respuesta"),
+		idea: t("Idea", "Idea"),
+		challenge: t("Challenge", "Objeción"),
+		decision: t("Decision", "Decisión"),
+	};
+	const messages = el("div", "stack transcript");
+	messages.setAttribute("role", "log");
+	for (const msg of mail.slice().reverse()) {
+		const line = el("article", "task stack");
+		const sendTo =
+			msg.to === "room"
+				? t("Everyone", "Todos")
+				: msg.to === "coordinator"
+					? t("Coordinator", "Coordinador")
+					: label(p, msg.to);
+		const sender = button(
+			label(p, msg.from),
+			() => {
+				const people = roster(p);
+				const pos = people.findIndex((a) => a.index === msg.from - 1);
+				if (pos >= 0) {
+					page = Math.floor(pos / pageSize);
+					focus = people[pos].id;
+					office();
+					board.scrollIntoView({ block: "start" });
+				}
+			},
+			"ghost sender",
+		);
+		line.append(
+			row(sender, el("span", "quiet", `→ ${sendTo}`)),
+			row(
+				el("span", "kicker", labels[msg.kind]),
+				el(
+					"time",
+					"quiet",
+					new Date(msg.at).toLocaleTimeString(spanish ? "es" : "en", {
+						hour: "2-digit",
+						minute: "2-digit",
+					}),
+				),
+			),
+			el("p", "", msg.text),
+		);
+		if (msg.kind === "decision")
+			line.append(
+				el(
+					"p",
+					"notice",
+					msg.asked
+						? t("Sent to coordinator", "Enviado al coordinador")
+						: t("Check delivery in chat", "Verificá la entrega en el chat"),
+				),
+			);
+		messages.append(line);
+	}
+	feed.append(messages);
+}
 const screen = el("canvas");
 screen.width = W;
 screen.height = H;
@@ -109,7 +198,9 @@ function plan() {
 	return snapshot.plans.find((x) => x.id === selected) ?? snapshot.plans[0];
 }
 function paint() {
-	if (pen) draw(pen, seated, reduced.matches ? 0 : frame, focus);
+	if (!pen) return;
+	const f = reduced.matches ? 0 : frame;
+	draw(pen, seated, f, focus);
 }
 // Six frames a second keep the animation legible at the original pixel scale.
 setInterval(() => {
@@ -177,8 +268,13 @@ async function refresh(background = false) {
 		error(e);
 	}
 }
-async function change(p: Plan, op: Action["op"], fields: Partial<Action> = {}) {
+async function change(p: Plan, fields: Intent) {
 	if (simultaneous) return;
+	if ((fields.op === "role" || fields.op === "team") && unsaved(p)) {
+		error(t("Save your model first", "Guardá el modelo primero"));
+		render();
+		return;
+	}
 	const epoch = generation;
 	simultaneous = true;
 	details.inert = true;
@@ -187,12 +283,13 @@ async function change(p: Plan, op: Action["op"], fields: Partial<Action> = {}) {
 			...fields,
 			id: p.id,
 			rev: p.rev,
-			op,
 		});
 		if (epoch !== generation) return;
 		if (!s.error) {
+			if (fields.op === "team") drafts.clear();
 			cancelling = false;
-			if (fields.index) drafts.delete(`${p.id}-${fields.index}`);
+			if ("index" in fields && fields.index)
+				drafts.delete(`${p.id}-${fields.index}`);
 		}
 		receive(s);
 	} catch (e) {
@@ -208,6 +305,14 @@ async function change(p: Plan, op: Action["op"], fields: Partial<Action> = {}) {
 function office() {
 	const p = plan(),
 		people = roster(p);
+	const channel = p?.conversation ? p.id : "";
+	if (threadPlan !== channel) {
+		threadPlan = channel;
+		mail = [];
+		void readThread();
+	}
+	feed.replaceChildren();
+	if (p?.conversation) conversation(p);
 	const blocked = people.filter((a) => a.mood === "blocked").length;
 	const pages = Math.max(1, Math.ceil(people.length / pageSize));
 	page = Math.min(page, pages - 1);
@@ -218,6 +323,8 @@ function office() {
 		"↻",
 		() => {
 			void refresh();
+			void readThread();
+			void loadLibrary();
 			void checkSetup();
 		},
 		"ghost refresh",
@@ -260,6 +367,13 @@ function office() {
 		hit.setAttribute("aria-label", describe);
 		hit.setAttribute("aria-pressed", String(focus === a.id));
 		hit.title = describe;
+		const last = mail.at(-1);
+		if (last && a.index === last.from - 1) {
+			const bubble = el("span", "speech", last.text);
+			bubble.setAttribute("aria-hidden", "true");
+			hit.append(bubble);
+			hit.title = `${describe} · ${last.text}`;
+		}
 		scene.append(hit);
 	}
 	if (people.length) {
@@ -335,6 +449,11 @@ function office() {
 						),
 				),
 			);
+		if (p && who.index !== undefined) {
+			const m = memberOf(p, who.index);
+			if (m)
+				card.append(el("span", "quiet", `${m.role} · ${nameOf(who.agent)}`));
+		}
 		if (who.task?.model) card.append(el("span", "quiet", who.task.model));
 		if (who.mood === "unknown")
 			card.append(
@@ -365,12 +484,40 @@ function taskCard(p: Plan, task: Task, n: number) {
 				t("After tasks ", "Después de ") + task.deps.join(", "),
 			),
 		);
+	const member = memberOf(p, n - 1);
+	if (member && p.assignment) {
+		const members = p.assignment.team.members;
+		const identity = row(
+			avatar(member.style),
+			el("strong", "", `${member.name} · ${member.role}`),
+		);
+		if (p.status === "draft")
+			identity.replaceChildren(
+				avatar(member.style),
+				select(
+					t("Role ", "Rol ") + n,
+					members.map((_, i) => String(i)),
+					(i) => `${members[Number(i)].name} · ${members[Number(i)].role}`,
+					String(p.assignment.slots[n - 1].member),
+					(v) => change(p, { op: "role", index: n, member: Number(v) }),
+				),
+			);
+		item.append(identity);
+		if (member.persona || member.instructions)
+			item.append(
+				el(
+					"p",
+					"quiet",
+					[member.persona, member.instructions].filter(Boolean).join(" · "),
+				),
+			);
+	}
 	const pick = select(
 		`${t("Agent", "Agente")} ${n}`,
 		p.agents,
 		nameOf,
 		task.agent,
-		(agent) => change(p, "assign", { index: n, agent }),
+		(agent) => change(p, { op: "assign", index: n, agent }),
 	);
 	item.append(pick);
 	const more = el("details");
@@ -397,7 +544,8 @@ function taskCard(p: Plan, task: Task, n: number) {
 	model.id = `model-${key}`;
 	label.append(model);
 	const save = button(t("Save model", "Guardar modelo"), () =>
-		change(p, "assign", {
+		change(p, {
+			op: "assign",
 			index: n,
 			agent: task.agent,
 			model: model.value.trim(),
@@ -410,6 +558,8 @@ function taskCard(p: Plan, task: Task, n: number) {
 		save.disabled = !drafts.has(key);
 		const go = details.querySelector<HTMLButtonElement>(".primary");
 		if (go) go.disabled = unsaved(p);
+		const menu = details.querySelector<HTMLSelectElement>(".preset");
+		if (menu) menu.disabled = unsaved(p);
 	};
 	model.onkeydown = (e) => {
 		if (e.key === "Enter") save.click();
@@ -424,21 +574,47 @@ function unsaved(p: Plan) {
 		(t, i) => t.state === "queued" && drafts.has(`${p.id}-${i + 1}`),
 	);
 }
+function toggleSetup(open: boolean) {
+	window.clearTimeout(dismissSetup);
+	setupOpen = open;
+	renderSettings();
+}
 async function checkSetup(req: Request | null = null) {
-	if (setupPending) return;
-	setupPending = true;
-	preferences.inert = true;
+	if (pendingSetup) return;
+	window.clearTimeout(dismissSetup);
+	pendingSetup = req ?? "loading";
+	setupError = "";
+	if (req) renderSettings();
 	try {
 		setup = await orca.plugin.request("crew.setup", req);
-		confirming = undefined;
-		if (req) setupOpen = true;
+		if (!req) {
+			const states = Object.values(setup.clients);
+			setupOpen = !states.includes("ready") || states.includes("outdated");
+		} else {
+			if (setup.clients[req.client] !== "ready")
+				throw Error(
+					t(
+						"Could not verify installation.",
+						"No se pudo verificar la instalación.",
+					),
+				);
+			// A second install or manually reopening the card cancels the previous dismissal.
+			dismissSetup = window.setTimeout(() => {
+				const restoreFocus = !!preferences.querySelector(".info:focus-within");
+				toggleSetup(false);
+				if (restoreFocus)
+					preferences
+						.querySelector<HTMLButtonElement>("[aria-expanded]")
+						?.focus();
+			}, 1500);
+		}
 	} catch (e) {
-		error(e);
+		setupError = String(e);
+		setupOpen = true;
 	} finally {
-		setupPending = false;
-		preferences.inert = false;
-		renderSettings();
-		if (!plan()) render();
+		pendingSetup = undefined;
+		if (plan()) renderSettings();
+		else render();
 	}
 }
 function renderSettings() {
@@ -452,23 +628,30 @@ function renderSettings() {
 		"ghost",
 	);
 	const title = t("Chat setup", "Configurar chat");
-	const toggle = button(
-		title,
+	const toggle = button(title, () => toggleSetup(!setupOpen), "ghost");
+	toggle.setAttribute("aria-expanded", String(setupOpen));
+	toggle.disabled = !!pendingSetup;
+	const teams = button(
+		t("Teams", "Equipos"),
 		() => {
-			setupOpen = !setupOpen;
-			confirming = undefined;
-			renderSettings();
+			if (!editor.childElementCount) void loadLibrary(true);
+			else editor.scrollIntoView();
 		},
 		"ghost",
 	);
-	const ready = setup && Object.values(setup.clients).includes("ready");
-	preferences.replaceChildren(row(toggle, language));
-	if (
-		!setup ||
-		(!setupOpen && ready && !Object.values(setup.clients).includes("outdated"))
-	)
-		return;
+	preferences.replaceChildren(row(teams, toggle, language));
+	if (!setupOpen) return;
 	const card = el("div", "info stack");
+	preferences.append(card);
+	if (setupError) {
+		const alert = el("p", "notice", setupError);
+		alert.setAttribute("role", "alert");
+		card.append(alert);
+	}
+	if (!setup) {
+		card.append(button(t("Retry", "Reintentar"), () => void checkSetup()));
+		return;
+	}
 	card.append(
 		el(
 			"strong",
@@ -479,8 +662,8 @@ function renderSettings() {
 			"p",
 			"quiet",
 			t(
-				"Choose where to install the crew skill. All projects for that client can use it. Open a new chat after setup.",
-				"Elegí dónde instalar la skill crew. Está disponible para todos los proyectos de ese cliente. Abrí un chat nuevo al terminar.",
+				"Install Crew for all projects in a client. Open a new chat to use it.",
+				"Instalá Crew para todos los proyectos de un cliente. Abrí un chat nuevo para usarlo.",
 			),
 		),
 	);
@@ -517,56 +700,34 @@ function renderSettings() {
 			);
 			continue;
 		}
-		if (state === "ready")
-			line.append(el("span", "success", `✓ ${setup.version}`));
-		const action = state === "ready" ? "remove" : "install";
-		const label =
-			state === "ready"
-				? t("Remove", "Quitar")
-				: state === "outdated"
-					? t("Update", "Actualizar")
-					: t("Install", "Instalar");
-		const start = button(
-			label,
-			() => {
-				confirming = { client, action };
-				renderSettings();
-			},
-			state === "ready" ? "ghost" : "",
-		);
-		start.disabled = !setup.available && action === "install";
-		line.append(start);
-		if (confirming?.client === client) {
-			const req = confirming;
-			card.append(
-				el(
-					"p",
-					"",
-					action === "install"
-						? t(
-								"Write the bundled skill to this file?",
-								"¿Guardar la skill incluida en este archivo?",
-							)
-						: t(
-								"Remove this skill file and keep local plans?",
-								"¿Quitar la skill y conservar los planes locales?",
-							),
-				),
-				row(
-					button(
-						t("Back", "Volver"),
-						() => {
-							confirming = undefined;
-							renderSettings();
-						},
-						"ghost",
-					),
-					button(t("Confirm", "Confirmar"), () => void checkSetup(req)),
-				),
+		const busy =
+			pendingSetup &&
+			pendingSetup !== "loading" &&
+			pendingSetup.client === client;
+		if (state !== "ready") {
+			const install = button(
+				busy
+					? t("Installing", "Instalando")
+					: state === "outdated"
+						? t("Update", "Actualizar")
+						: t("Install", "Instalar"),
+				() => void checkSetup({ client, action: "install" }),
+				busy ? "setupAction pending" : "setupAction",
 			);
+			install.disabled = !setup.available || !!pendingSetup;
+			install.setAttribute("aria-busy", String(!!busy));
+			line.append(install);
+			continue;
 		}
+		const badge = el(
+			"span",
+			"setupAction installed",
+			`✓ ${t("Installed", "Instalado")}`,
+		);
+		badge.title = `Crew ${setup.version}`;
+		badge.setAttribute("role", "status");
+		line.append(badge);
 	}
-	preferences.append(card);
 }
 function render() {
 	const y = details.dataset.plan === plan()?.id ? window.scrollY : 0;
@@ -606,18 +767,6 @@ function render() {
 		}
 		return;
 	}
-	details.append(el("p", "quiet", `${p.cwd} · ${p.id.slice(0, 6)}`));
-	if (p.status === "done")
-		details.append(
-			el(
-				"p",
-				"success",
-				t(
-					"Verified. See the result in the original chat.",
-					"Verificado. Consultá el resultado en el chat original.",
-				),
-			),
-		);
 	if (snapshot.plans.length > 1)
 		details.append(
 			select(
@@ -636,6 +785,59 @@ function render() {
 	const draft = p.status === "draft",
 		pause = p.status === "paused",
 		editable = draft || pause;
+	if (p.assignment) details.append(el("span", "mini", p.assignment.team.name));
+	if (draft) {
+		const options = teamOptions(library?.teams ?? []);
+		const menu = select(
+			t("Apply team", "Aplicar equipo"),
+			[
+				"",
+				...options.map((_, i) => String(i)),
+				...(p.assignment ? ["none"] : []),
+			],
+			(i) =>
+				i === ""
+					? t("Apply a team…", "Aplicar equipo…")
+					: i === "none"
+						? t("Restore original assignments", "Restaurar asignaciones")
+						: options[Number(i)].name +
+							(Number(i) === options.length - 1
+								? t(" · Default", " · Predeterminado")
+								: ""),
+			"",
+			(i) => {
+				if (i)
+					void change(p, {
+						op: "team",
+						team: i === "none" ? null : options[Number(i)],
+					});
+			},
+		);
+		menu.className = "preset";
+		menu.disabled = unsaved(p);
+		details.append(menu);
+		const share = el("label", "share");
+		const box = el("input");
+		box.type = "checkbox";
+		box.checked = !!p.conversation;
+		box.onchange = () =>
+			change(p, { op: "conversation", enabled: box.checked });
+		share.append(
+			box,
+			el("strong", "", t("Enable team chat", "Activar chat del equipo")),
+		);
+		details.append(
+			share,
+			el(
+				"p",
+				"quiet",
+				t(
+					"Allow tasks to share messages across providers and ask the coordinator for decisions. Messages stay in the local plan history.",
+					"Permite compartir mensajes entre proveedores y consultar decisiones al coordinador. El historial se guarda localmente.",
+				),
+			),
+		);
+	}
 	if (editable)
 		details.append(
 			row(
@@ -645,7 +847,7 @@ function render() {
 					["1", "2", "3"],
 					(n) => n,
 					String(p.limit),
-					(v) => change(p, "limit", { limit: Number(v) }),
+					(v) => change(p, { op: "limit", limit: Number(v) }),
 				),
 			),
 		);
@@ -700,7 +902,7 @@ function render() {
 			draft
 				? t("Approve & run", "Aprobar y ejecutar")
 				: t("Resume", "Reanudar"),
-			() => change(p, draft ? "approve" : "resume"),
+			() => change(p, { op: draft ? "approve" : "resume" }),
 			"primary",
 		);
 		action.disabled = unsaved(p);
@@ -709,7 +911,7 @@ function render() {
 	if (p.status === "approved" || p.status === "running")
 		details.append(
 			button(t("Pause next steps", "Pausar próximos pasos"), () =>
-				change(p, "pause"),
+				change(p, { op: "pause" }),
 			),
 		);
 
@@ -719,7 +921,7 @@ function render() {
 				row(
 					button(
 						t("Confirm cancellation", "Confirmar cancelación"),
-						() => change(p, "cancel"),
+						() => change(p, { op: "cancel" }),
 						"danger",
 					),
 					button(
@@ -754,9 +956,16 @@ function render() {
 	window.scrollTo(0, y);
 }
 let generation = 0;
-orca.plugin.on("crew.updated", ({ reset }) => {
+orca.plugin.on("crew.updated", ({ reset, room: changed }) => {
+	if (changed) {
+		if (changed === threadPlan) void readThread();
+		return;
+	}
 	if (reset) {
 		generation++;
+		editor.replaceChildren();
+		library = undefined;
+		void loadLibrary();
 		selected = "";
 		focus = "";
 		drafts.clear();
@@ -768,11 +977,15 @@ orca.plugin.on("crew.updated", ({ reset }) => {
 // Orca may reclaim an idle worker and its file watcher while this frame stays open.
 // Reconnect using only local Crew snapshots, without redrawing unchanged controls.
 function reconnect() {
-	if (!document.hidden && !simultaneous) void refresh(true);
+	if (!document.hidden && !simultaneous) {
+		void refresh(true);
+		void readThread();
+	}
 }
 document.addEventListener("visibilitychange", reconnect);
 window.addEventListener("pageshow", reconnect);
 setInterval(reconnect, 15000);
 render();
 void checkSetup();
+void loadLibrary();
 void refresh();
