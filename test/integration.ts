@@ -1,0 +1,221 @@
+import { strict as assert } from "node:assert";
+import { execFile, execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
+import { type Action, edit } from "../plugin/src/core.ts";
+import { readPlan, store } from "../plugin/src/store.ts";
+
+const home = mkdtempSync(join(tmpdir(), "crew-integration-"));
+const dir = join(home, ".local/state/orca-crew/v1");
+const file = join(home, "fake-workers.json");
+const cli = (...args: string[]) =>
+	promisify(execFile)(
+		process.execPath,
+		[resolve("runtime/crew.mjs"), ...args],
+		{
+			env: {
+				HOME: home,
+				PATH: process.env.PATH,
+				ORCA_WORKSPACE_ID: "fixture",
+				ORCA_TERMINAL_HANDLE: "test-only",
+				ORCA_CLI_COMMAND: resolve("test/fake-orca.ts"),
+			},
+		},
+	);
+const log = () =>
+	readFileSync(`${file}.log`, "utf8")
+		.trim()
+		.split("\n")
+		.map((l) => JSON.parse(l));
+try {
+	const input = join(home, "input");
+	const tasks = ["A", "B", "C"].map((title, i) => ({
+		title,
+		agent: "codex",
+		spec: "test data",
+		deps: i === 2 ? [1, 2] : [],
+	}));
+	writeFileSync(input, JSON.stringify({ goal: "Local only", tasks }));
+	const { id } = JSON.parse((await cli("plan", input)).stdout);
+	const p = () => readPlan(id, dir);
+	const change = (op: Action["op"], fields: Partial<Action> = {}) =>
+		store(edit(p(), { id, rev: p().rev, op, ...fields }), dir);
+	change("assign", { index: 2, agent: "claude", model: "sample" });
+	const wait = cli("go", id);
+	await new Promise((r) => setTimeout(r, 150));
+	assert.equal(p().status, "draft");
+	change("approve");
+	await wait;
+	assert.equal(log().length, 2);
+	assert.equal(log().find((w) => w.dispatchId === "ctx_B").model, "sample");
+	await cli("go", id);
+	assert.equal(log().length, 2);
+	await assert.rejects(cli("accept", id, "1", "not yet"));
+	const spec = log().find((w) => w.dispatchId === "ctx_A").spec;
+	const key = spec.match(/submit_feedback [a-f0-9]{16} 1 ([a-f0-9]{32})/)[1];
+	const send = (area: string, n = "1", token = key) =>
+		JSON.parse(
+			execFileSync(
+				process.execPath,
+				[resolve("runtime/crew.mjs"), "submit_feedback", id, n, token],
+				{
+					env: {
+						HOME: home,
+						PATH: process.env.PATH,
+						ORCA_WORKSPACE_ID: "fixture",
+						ORCA_TERMINAL_HANDLE: "different-worker",
+					},
+					input: JSON.stringify({
+						kind: "confusing",
+						area,
+						summary: "Faltó evidencia para el próximo agente.",
+						details: "Bearer abcdef123 test@example.org DON'T_FORWARD_THIS",
+					}),
+					encoding: "utf8",
+					stdio: "pipe",
+				},
+			),
+		);
+	const prev = p();
+	const a = send("handoff");
+	assert.equal(a.duplicate, false);
+	assert.deepEqual(send("handoff"), { ...a, duplicate: true });
+	const b = send("ownership");
+	const c = send("communication");
+	assert.throws(() => send("handoff", "2"));
+	assert.throws(() => send("handoff", "1", "unrelated"));
+	assert.throws(() => send("not_a_practice"));
+	assert.deepEqual(p(), prev);
+	const rows = JSON.parse((await cli("feedback", id)).stdout);
+	assert.equal(rows.length, 3);
+	assert.ok(
+		rows.every(
+			(r: { agent: string; task: number; untrusted: boolean }) =>
+				r.agent === "codex" && r.task === 1 && r.untrusted,
+		),
+	);
+	assert.doesNotMatch(JSON.stringify(rows), /abcdef123|example.org/);
+	assert.deepEqual(JSON.parse((await cli("practices")).stdout), []);
+	await cli(
+		"review_feedback",
+		id,
+		a.id,
+		"trial",
+		"Revisé la entrega incompleta.",
+	);
+	await cli(
+		"review_feedback",
+		id,
+		b.id,
+		"trial",
+		"Revisé el conflicto de archivos.",
+	);
+	await cli("review_feedback", id, c.id, "dismiss", "No se verificó.");
+	await assert.rejects(
+		cli("review_feedback", id, a.id, "dismiss", "No duplicar"),
+	);
+	assert.equal(JSON.parse((await cli("practices")).stdout).length, 2);
+	await assert.rejects(
+		cli("evaluate_feedback", id, a.id, "helpful", "too early"),
+	);
+	writeFileSync(
+		file,
+		JSON.stringify(
+			["A", "B"].map((n) => ({
+				dispatchId: `ctx_${n}`,
+				workerState: "succeeded",
+				terminalState: "reclaimable",
+			})),
+		),
+	);
+	await cli("accept", id, "1", "proof A");
+	await cli("go", id);
+	assert.equal(log().length, 2);
+	change("pause");
+	await cli("accept", id, "2", "proof B");
+	assert.equal(p().status, "paused");
+	change("resume");
+	await cli("go", id);
+	assert.equal(log().length, 3);
+	assert.match(log()[2].spec, /proof A/);
+	assert.match(log()[2].spec, /proof B/);
+	await assert.rejects(cli("finish", id, "early"));
+	writeFileSync(
+		file,
+		JSON.stringify([
+			{
+				dispatchId: "ctx_C",
+				workerState: "succeeded",
+				terminalState: "released",
+			},
+		]),
+	);
+	await cli("accept", id, "3", "proof C");
+	await cli("finish", id, "validated");
+	assert.equal(p().status, "done");
+	assert.throws(() => send("handoff"));
+	await cli("go", id);
+	assert.equal(log().length, 3);
+	writeFileSync(
+		input,
+		JSON.stringify({ goal: "Seguimiento", tasks: [tasks[0]] }),
+	);
+	const next = JSON.parse((await cli("plan", input)).stdout);
+	assert.equal(next.practices.length, 2);
+	store(
+		edit(readPlan(next.id, dir), { op: "approve", id: next.id, rev: 0 }),
+		dir,
+	);
+	await cli("go", next.id);
+	const sent = log().at(-1).spec;
+	assert.match(sent, /artefacto exacto/);
+	assert.match(sent, /superposición/);
+	assert.doesNotMatch(
+		sent,
+		/DON'T_FORWARD_THIS|Faltó evidencia|Revisé el conflicto/,
+	);
+	writeFileSync(
+		file,
+		JSON.stringify([
+			{
+				dispatchId: "ctx_A",
+				workerState: "succeeded",
+				terminalState: "released",
+			},
+		]),
+	);
+	await cli("accept", next.id, "1", "artifact checked");
+	await cli("finish", next.id, "verified handoff");
+	await cli(
+		"evaluate_feedback",
+		next.id,
+		a.id,
+		"helpful",
+		"La referencia permitió verificar la entrega.",
+	);
+	await cli(
+		"evaluate_feedback",
+		next.id,
+		b.id,
+		"retire",
+		"Se repitió el conflicto.",
+	);
+	await assert.rejects(
+		cli("evaluate_feedback", next.id, a.id, "retire", "already decided"),
+	);
+	const active = JSON.parse((await cli("practices")).stdout);
+	assert.deepEqual(
+		active.map((l: { area: string; trial: boolean }) => [l.area, l.trial]),
+		[["handoff", false]],
+	);
+	console.log(
+		"Crew · feedback local, aislamiento, deduplicación, revisión, prueba y retiro en dos planes verificados",
+	);
+	console.log(
+		"Crew · offline approval, provider selection, parallel tasks, duplicate prevention, review, pause, dependent task and completion passed",
+	);
+} finally {
+	rmSync(home, { recursive: true, force: true });
+}

@@ -1,0 +1,62 @@
+{
+  "manifestVersion": 2,
+  "id": "crew",
+  "name": "Crew",
+  "version": "0.4.0",
+  "description": "Plan tasks in chat, choose an agent for each one and approve the team. Follow up to three workers in a pixel office while your coordinator checks each result.",
+  "engines": {
+    "orca": ">=1.4.316"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "plugin/src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "crew",
+        "title": "Crew",
+        "icon": "layers",
+        "entry": "plugin/src/office.ts",
+        "ui": "html"
+      }
+    ],
+    "events": [
+      {
+        "on": "workspace.changed"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    }
+  ],
+  "license": "MIT",
+  "author": {
+    "name": "apoloss"
+  },
+  "repository": "https://github.com/apoloss/orca-crew",
+  "homepage": "https://github.com/apoloss/orca-crew",
+  "icon": "media/icon.png",
+  "cover": {
+    "path": "media/cover.png",
+    "alt": "Crew for Orca. Codex and Claude work while four other agents sleep in the pixel office."
+  },
+  "screenshots": [
+    {
+      "path": "media/planMode.png",
+      "alt": "A sample launch brief with three agents and a dependency on two reviews.",
+      "caption": "Review every assignment before starting."
+    },
+    {
+      "path": "media/live.png",
+      "alt": "Two agents work at desks while the remaining four rest.",
+      "caption": "Follow task status in the Crew sidebar."
+    },
+    {
+      "path": "media/block.png",
+      "alt": "Claude signals a missing guide while Codex keeps working.",
+      "caption": "Select a worker to see what needs attention."
+    }
+  ]
+}
