@@ -80,7 +80,7 @@ Crew stores team profiles, chat history, plans, plaintext task briefs, receipts 
 
 Update through Orca, then open **Chat setup**. If **Update** appears, select it and start a new chat once you see **✓ Installed**. A moved plugin can invalidate the old helper path. The skill points to the helper bundled with that release. Existing unrelated skills, symlinks and edited files are protected.
 
-Before uninstalling the plugin, use **Chat setup → Remove** for each client. Crew writes only the selected skill files at `~/.agents/skills/crew/SKILL.md` (shared skill discovery including Codex) and `~/.claude/skills/crew/SKILL.md` (Claude). Other clients reading those folders may also see the skill. Removing the plugin alone leaves the skill files and local data in place. After all workers stop, review and remove any unwanted data separately.
+If you uninstall Crew, check the skill files for the clients you connected. Crew writes to `~/.agents/skills/crew/SKILL.md` (shared skill discovery including Codex) and `~/.claude/skills/crew/SKILL.md` (Claude). Other clients reading those folders may also see the skill. Removing the plugin leaves these files and local data in place. After all workers stop, you can manually remove Crew’s skill files. Check their contents first to preserve any custom edits.
 
 ## Compatibility and development
 

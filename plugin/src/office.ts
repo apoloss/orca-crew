@@ -20,7 +20,6 @@ const t = (en: string, es: string) => (spanish ? es : en);
 let setup: Setup | undefined;
 let setupOpen = false;
 let pendingSetup: Request | "loading" | undefined;
-let confirmingRemoval: Request["client"] | undefined;
 let dismissSetup: number | undefined;
 let setupError = "";
 const status = () =>
@@ -578,7 +577,6 @@ function unsaved(p: Plan) {
 function toggleSetup(open: boolean) {
 	window.clearTimeout(dismissSetup);
 	setupOpen = open;
-	confirmingRemoval = undefined;
 	renderSettings();
 }
 async function checkSetup(req: Request | null = null) {
@@ -586,14 +584,13 @@ async function checkSetup(req: Request | null = null) {
 	window.clearTimeout(dismissSetup);
 	pendingSetup = req ?? "loading";
 	setupError = "";
-	confirmingRemoval = undefined;
 	if (req) renderSettings();
 	try {
 		setup = await orca.plugin.request("crew.setup", req);
 		if (!req) {
 			const states = Object.values(setup.clients);
 			setupOpen = !states.includes("ready") || states.includes("outdated");
-		} else if (req.action === "install") {
+		} else {
 			if (setup.clients[req.client] !== "ready")
 				throw Error(
 					t(
@@ -689,8 +686,7 @@ function renderSettings() {
 				: "~/.claude/skills/crew/SKILL.md";
 		const name = client === "codex" ? "Codex · $crew" : "Claude · /crew";
 		const line = row(el("strong", "", name));
-		const destination = row(el("p", "quiet", path));
-		card.append(line, destination);
+		card.append(line, el("p", "quiet", path));
 		if (state === "conflict") {
 			card.append(
 				el(
@@ -731,36 +727,6 @@ function renderSettings() {
 		badge.title = `Crew ${setup.version}`;
 		badge.setAttribute("role", "status");
 		line.append(badge);
-		const remove = button(
-			busy ? t("Removing…", "Quitando…") : t("Remove", "Quitar"),
-			() => {
-				window.clearTimeout(dismissSetup);
-				confirmingRemoval = client;
-				renderSettings();
-			},
-			"ghost",
-		);
-		remove.disabled = !!pendingSetup;
-		destination.append(remove);
-		if (confirmingRemoval === client) {
-			card.append(
-				el(
-					"p",
-					"",
-					t(
-						"Remove this skill file and keep local plans?",
-						"¿Quitar la skill y conservar los planes locales?",
-					),
-				),
-				row(
-					button(t("Back", "Volver"), () => toggleSetup(true), "ghost"),
-					button(
-						t("Confirm", "Confirmar"),
-						() => void checkSetup({ client, action: "remove" }),
-					),
-				),
-			);
-		}
 	}
 }
 function render() {

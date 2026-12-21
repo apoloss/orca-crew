@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
@@ -11,7 +11,7 @@ import {
 	type Plan,
 } from "../plugin/src/core.ts";
 import { roster } from "../plugin/src/roster.ts";
-import { configure, type Request } from "../plugin/src/setup.ts";
+import { configure, type Request, skillText } from "../plugin/src/setup.ts";
 import {
 	changeLibrary,
 	type Library,
@@ -150,19 +150,29 @@ try {
 		.getByText("Connect Crew to a local chat")
 		.waitFor({ state: "hidden" });
 	await hit("Chat setup");
-	await page.getByRole("button", { name: "Remove" }).last().click();
-	await hit("Back");
-	assert.equal(configure(undefined, temp).clients.claude, "ready");
-	await page.getByRole("button", { name: "Remove" }).last().click();
-	await hit("Confirm");
-	await page.getByText("Install", { exact: true }).waitFor();
+	assert.equal(await page.getByText("✓ Installed", { exact: true }).count(), 2);
+	assert.equal(
+		await page.getByRole("button", { name: "Remove", exact: true }).count(),
+		0,
+	);
+	writeFileSync(
+		join(temp, ".claude/skills/crew/SKILL.md"),
+		skillText("old runtime"),
+	);
+	await hit("Refresh");
+	await page.getByRole("button", { name: "Update", exact: true }).waitFor();
 	await hit("Español");
-	await hit("Instalar");
+	await page.locator(".setupAction").filter({ hasText: "Actualizar" }).click();
 	await page.locator(".installed").nth(1).waitFor();
 	await hit("Configurar chat");
 	await hit("Configurar chat");
 	await page.waitForTimeout(1600);
 	assert.equal(await page.getByText("✓ Instalado", { exact: true }).count(), 2);
+	assert.equal(
+		await page.getByRole("button", { name: "Quitar", exact: true }).count(),
+		0,
+	);
+	assert.equal(configure(undefined, temp).clients.claude, "ready");
 	await hit("Configurar chat");
 	// Simulate a missed worker notification during suspension.
 	await page.evaluate((fresh: Plan) => {

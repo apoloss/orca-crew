@@ -1,6 +1,5 @@
 import { strict as assert } from "node:assert";
 import {
-	existsSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
@@ -18,7 +17,6 @@ const home = mkdtempSync(join(tmpdir(), "crew setup-"));
 try {
 	const check = () => configure(undefined, home);
 	const install = () => configure({ action: "install", client: "codex" }, home);
-	const remove = () => configure({ action: "remove", client: "codex" }, home);
 	const path = join(home, ".agents/skills/crew/SKILL.md");
 	assert.equal(
 		check().version,
@@ -33,12 +31,14 @@ try {
 	writeFileSync(path, skillText("old runtime"));
 	assert.equal(check().clients.codex, "outdated");
 	assert.equal(install().clients.codex, "ready");
-	assert.equal(remove().clients.codex, "absent");
-	assert.equal(existsSync(path), false);
-	install();
+	assert.throws(() => {
+		// An old panel can still send a stale request after a plugin update.
+		// @ts-expect-error The public setup protocol no longer accepts removal.
+		configure({ action: "remove", client: "codex" }, home);
+	}, /Invalid setup request/);
+	assert.equal(check().clients.codex, "ready");
 	writeFileSync(path, "private");
 	assert.throws(install);
-	assert.throws(remove);
 	assert.equal(readFileSync(path, "utf8"), "private");
 	symlinkSync(home, join(home, ".claude"));
 	assert.equal(check().clients.claude, "conflict");
@@ -71,7 +71,7 @@ try {
 	);
 	assert.deepEqual(visible([draft], ""), []);
 	console.log(
-		"Crew · skill install, repair, removal, conflict protection and workspace boundaries passed",
+		"Crew · skill install, repair, stale request rejection, conflict protection and workspace boundaries passed",
 	);
 } finally {
 	rmSync(home, { recursive: true, force: true });
