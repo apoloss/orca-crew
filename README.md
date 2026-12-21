@@ -23,6 +23,23 @@ https://github.com/apoloss/orca-crew
 
 Review the goal, project, task instructions, dependencies and providers. Set one to three parallel workers, optionally enter exact model IDs and press **Approve & run**. Keep the chat open. If the four-minute approval window expires, say **resume Crew** in that same chat.
 
+## Teams and conversations
+
+Open **Teams** in a workspace. Pick Engineering, Product, Marketing, Startup or Research as a starting point, or build a team from scratch. Save up to 12 members per team. Set their names, roles, personalities, instructions, looks and optional provider and model. Leaving the provider unset keeps the original task selection.
+
+Apply the team to a draft or ask for it by name in chat. Profiles repeat in order when there are more tasks than members. Choose a different member on any task before approving. Restoring the original assignments removes the preset. Editing or deleting a team leaves existing plans intact.
+
+**Enable team chat** is off by default. Switch it on in the draft to let these workers ask one another for help, answer, propose ideas and challenge assumptions. Select **Meeting room** for the full history. Select a sender to focus their seat. The last message appears over the speaker.
+
+- Mail is asynchronous. Workers check their local inbox at the start, during handoff and before reporting. A note does not wake a finished worker or guarantee a reply. Use task dependencies for required inputs.
+- Workers can send up to six messages of 300 characters each. A decision request uses Orca's native question flow to reach the coordinator, who can ask you in the original chat. A failed delivery stays marked for review.
+- The panel and coordinator can read the entire thread, including direct notes. Providers can receive role instructions, messages addressed to them and room discussions. Keep private data out of profiles and messages. No message can approve a task or unlock dependencies.
+
+<p>
+<img src="media/team.png" width="300" alt="An example team with a custom research profile and pixel portraits">
+<img src="media/room.png" width="300" alt="Meeting room showing three workers and a simulated conversation">
+</p>
+
 ## How it works
 
 <img align="right" src="media/office.gif" alt="Simulated Crew session with a worker requesting attention" width="260">
@@ -47,13 +64,17 @@ Beta para macOS con Orca 1.4.316 o posterior. Necesitás un chat local de Codex 
 
 Revisá los encargos y proveedores antes de pulsar **Aprobar y ejecutar**. Los agentes comparten la carpeta y consumen cuota de tus cuentas. Mantené el chat abierto. Si pasan cuatro minutos, escribí **seguí con Crew** en ese chat. Pausar o cancelar frena los próximos envíos. Pedí detener cada tarea activa por separado.
 
+En **Equipos** podés crear perfiles propios o partir de cinco plantillas. Guardá el equipo, pulsá **Listo** y elegí **Aplicar equipo** en un borrador. Ajustá los roles antes de aprobar. Los cambios posteriores en la plantilla se aplican a planes futuros.
+
+**Activar chat del equipo** habilita mensajes entre proveedores para ese plan. En **Sala de reunión** podés ver pedidos de ayuda, respuestas, ideas y objeciones. Los mensajes se leen durante el trabajo y no reactivan tareas terminadas. Las decisiones se consultan al coordinador del chat original.
+
 ## Access and data
 
 Crew uses Orca's **trusted worker** profile. The worker runs as your OS user with full local access. The **workspace:read** capability lets Crew identify the focused workspace and react to changes. The panel filters plans by workspace. Anyone running code under your OS account may have access to the same files.
 
 The chat helper uses the local Orca CLI. Agents share the current workspace. Give simultaneous writers different files. Each selected provider can receive your goal, that worker's instructions, reviewed practices and verified dependency summaries, plus any files its agent can read. Review these assignments and provider permissions before approving. Keep secrets out of plans.
 
-Crew stores plans, plaintext task briefs, receipts and optional feedback under `~/.local/state/orca-crew/v1/`. It does not send analytics. Feedback masking is best effort. Data stays until you remove it. Never include real private plans or receipts in public issues.
+Crew stores team profiles, chat history, plans, plaintext task briefs, receipts and optional feedback under `~/.local/state/orca-crew/v1/`. It does not send analytics. Feedback masking is best effort. Data stays until you remove it. Never include real private plans or receipts in public issues.
 
 ## Updates and removal
 
@@ -63,7 +84,7 @@ Before uninstalling the plugin, use **Chat setup → Remove** for each client. C
 
 ## Compatibility and development
 
-The panel supports English and Spanish. Some coordinator diagnostics are in Spanish. Windows, Linux, WSL and remote hosts have not been validated. The examples use simulated data. Offline tests exercise the built coordinator with a fake Orca CLI, a mock worker host and Chrome. They do not establish compatibility with every agent or account.
+The panel supports English and Spanish. Some coordinator diagnostics are in Spanish. Windows, Linux, WSL and remote hosts have not been validated. The examples use simulated data. The team and meeting screenshots use a simulated Spanish-language plan. Offline tests exercise the built coordinator with a fake Orca CLI, a mock worker host and Chrome. They do not establish compatibility with every agent or account.
 
 For development use Bun 1.4.4, the Orca CLI and Chrome. For a nonstandard Chrome location set `CREW_CHROME`. The release includes readable JavaScript generated from `team/scripts/crew.ts`. Regenerate it whenever the helper or its imports change.
 

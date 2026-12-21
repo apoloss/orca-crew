@@ -48,7 +48,7 @@ try {
 		/^ELECTRON_RUN_AS_NODE=1 'Orca' 'some path'$/,
 	);
 	assert.throws(() => launchCommand("bad\n", "", false));
-	assert.equal(version, "0.4.0");
+	assert.equal(version, "0.5.0");
 	const draft = createPlan(
 		{
 			goal: "one",

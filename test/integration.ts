@@ -4,8 +4,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { type Action, edit } from "../plugin/src/core.ts";
+import { edit, type Intent } from "../plugin/src/core.ts";
+import { library } from "../plugin/src/library.ts";
 import { readPlan, store } from "../plugin/src/store.ts";
+import { starter } from "../plugin/src/teams.ts";
 
 const home = mkdtempSync(join(tmpdir(), "crew-integration-"));
 const dir = join(home, ".local/state/orca-crew/v1");
@@ -37,16 +39,35 @@ try {
 		spec: "test data",
 		deps: i === 2 ? [1, 2] : [],
 	}));
-	writeFileSync(input, JSON.stringify({ goal: "Local only", tasks }));
+	const lib = library("fixture", undefined, dir);
+	const team = starter("Engineering");
+	team.members[0].persona = "Careful";
+	team.members[0].instructions = "List the risks";
+	library(
+		"fixture",
+		{ op: "save", scope: lib.scope, rev: 0, previous: null, team },
+		dir,
+	);
+	assert.equal(JSON.parse((await cli("teams")).stdout)[0].name, team.name);
+	writeFileSync(
+		input,
+		JSON.stringify({
+			goal: "Local only",
+			tasks,
+			team: team.name,
+			members: [0, 2, 1],
+		}),
+	);
 	const { id } = JSON.parse((await cli("plan", input)).stdout);
 	const p = () => readPlan(id, dir);
-	const change = (op: Action["op"], fields: Partial<Action> = {}) =>
-		store(edit(p(), { id, rev: p().rev, op, ...fields }), dir);
-	change("assign", { index: 2, agent: "claude", model: "sample" });
+	const change = (fields: Intent) =>
+		store(edit(p(), { id, rev: p().rev, ...fields }), dir);
+	change({ op: "assign", index: 2, agent: "claude", model: "sample" });
 	const wait = cli("go", id);
 	await new Promise((r) => setTimeout(r, 150));
 	assert.equal(p().status, "draft");
-	change("approve");
+	change({ op: "conversation", enabled: true });
+	change({ op: "approve" });
 	await wait;
 	assert.equal(log().length, 2);
 	assert.equal(log().find((w) => w.dispatchId === "ctx_B").model, "sample");
@@ -78,6 +99,88 @@ try {
 				},
 			),
 		);
+	assert.match(spec, /List the risks/);
+	assert.match(spec, /Careful/);
+	assert.match(spec, /inbox [a-f0-9]+ 1/);
+	const peerKey = log()
+		.find((w) => w.dispatchId === "ctx_B")
+		.spec.match(/mail [a-f0-9]+ 2 ([a-f0-9]{32})/)[1];
+	const talk = (
+		task: string,
+		secret: string,
+		data?: object,
+		workspace = "fixture",
+	) =>
+		JSON.parse(
+			execFileSync(
+				process.execPath,
+				[
+					resolve("runtime/crew.mjs"),
+					data ? "mail" : "inbox",
+					id,
+					task,
+					secret,
+				],
+				{
+					env: {
+						HOME: home,
+						PATH: process.env.PATH,
+						ORCA_CLI_COMMAND: resolve("test/fake-orca.ts"),
+						ORCA_WORKSPACE_ID: workspace,
+						ORCA_TERMINAL_HANDLE: "worker",
+					},
+					input: JSON.stringify(data ?? {}),
+					encoding: "utf8",
+					stdio: "pipe",
+				},
+			),
+		);
+	const question = {
+		kind: "help",
+		to: 2,
+		text: "Where is the public reference? token=secret",
+	};
+	assert.throws(() => talk("2", key, question));
+	assert.throws(() => talk("1", key, question, "other"));
+	assert.equal(talk("1", key, question).duplicate, false);
+	assert.equal(talk("1", key, question).duplicate, true);
+	assert.doesNotMatch(JSON.stringify(talk("2", peerKey)), /secret/);
+	talk("2", peerKey, { kind: "answer", to: 1, text: "See the README" });
+	talk("1", key, { kind: "idea", to: "room", text: "Use sample data" });
+	talk("2", peerKey, {
+		kind: "challenge",
+		to: "room",
+		text: "Check the assumptions",
+	});
+	assert.equal(talk("1", key).messages.length, 4);
+	const decision = {
+		kind: "decision",
+		to: "coordinator",
+		text: "Which version?",
+	};
+	talk("1", key, decision);
+	assert.ok(talk("1", key, decision).duplicate);
+	assert.equal(
+		readFileSync(`${file}.questions`, "utf8").trim().split("\n").length,
+		1,
+	);
+	const rowsInRoom = JSON.parse((await cli("thread", id)).stdout).messages;
+	assert.equal(rowsInRoom.length, 5);
+	assert.ok(rowsInRoom.at(-1).asked);
+	assert.equal(talk("2", peerKey).messages.length, 4);
+	const failedQuestion = { ...decision, text: "Unknown delivery" };
+	assert.throws(() => talk("1", key, failedQuestion));
+	assert.ok(talk("1", key, failedQuestion).duplicate);
+	assert.equal(
+		readFileSync(`${file}.questions`, "utf8").trim().split("\n").length,
+		2,
+	);
+	assert.equal(talk("1", key).messages.at(-1).asked, false);
+	for (let i = 0; i < 2; i++)
+		talk("1", key, { kind: "idea", to: "room", text: `Note ${i}` });
+	assert.throws(() =>
+		talk("1", key, { kind: "idea", to: "room", text: "Over limit" }),
+	);
 	const prev = p();
 	const a = send("handoff");
 	assert.equal(a.duplicate, false);
@@ -131,12 +234,16 @@ try {
 		),
 	);
 	await cli("accept", id, "1", "proof A");
+	assert.throws(() => talk("1", key, question));
 	await cli("go", id);
 	assert.equal(log().length, 2);
-	change("pause");
+	change({ op: "pause" });
+	assert.throws(() =>
+		talk("2", peerKey, { kind: "idea", to: "room", text: "paused" }),
+	);
 	await cli("accept", id, "2", "proof B");
 	assert.equal(p().status, "paused");
-	change("resume");
+	change({ op: "resume" });
 	await cli("go", id);
 	assert.equal(log().length, 3);
 	assert.match(log()[2].spec, /proof A/);
@@ -170,6 +277,7 @@ try {
 	);
 	await cli("go", next.id);
 	const sent = log().at(-1).spec;
+	assert.doesNotMatch(sent, /Crew room enabled/);
 	assert.match(sent, /artefacto exacto/);
 	assert.match(sent, /superposición/);
 	assert.doesNotMatch(

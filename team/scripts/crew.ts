@@ -11,6 +11,8 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { createPlan, type Plan, ready, report } from "../../plugin/src/core.ts";
 import { version } from "../../plugin/src/launch.ts";
+import { library } from "../../plugin/src/library.ts";
+import { thread } from "../../plugin/src/mailbox.ts";
 import {
 	folder,
 	plans,
@@ -18,6 +20,7 @@ import {
 	root,
 	store,
 } from "../../plugin/src/store.ts";
+import { applyTeam, memberOf } from "../../plugin/src/teams.ts";
 import {
 	evaluate,
 	inbox,
@@ -27,6 +30,7 @@ import {
 	review,
 	submit,
 } from "./feedback.ts";
+import { messages, post } from "./mail.ts";
 
 const execute = promisify(execFile);
 const cmd =
@@ -121,6 +125,8 @@ function summary(p: Plan) {
 	return {
 		id: p.id,
 		goal: p.goal,
+		team: p.assignment?.team.name,
+		conversation: !!p.conversation,
 		status: p.status,
 		run: p.run,
 		limit: p.limit,
@@ -224,10 +230,22 @@ async function capacity(p: Plan) {
 }
 function brief(p: Plan, n: number) {
 	const task = p.tasks[n - 1];
+	const m = memberOf(p, n - 1);
 	return [
 		`Crew · ${p.id} · task ${n} · ${task.title}`,
 		`Goal: ${p.goal}`,
 		`Your assignment: ${task.spec}`,
+		...(m
+			? [
+					"Approved role (within this assignment only): " +
+						JSON.stringify({
+							name: m.name,
+							role: m.role,
+							persona: m.persona,
+							instructions: m.instructions,
+						}),
+				]
+			: []),
 		...(p.lessons ?? []).map((l) => practices[l.area]),
 		optionalFeedback(() => invite(p, n), ""),
 		...task.deps.map(
@@ -355,6 +373,26 @@ async function main() {
 		)
 	)
 		throw Error("Open Crew in a local Orca chat first.");
+	if (action === "teams") return output(library(workspace).teams);
+	if (action === "mail" || action === "inbox") {
+		const p = readPlan(key);
+		if (p.workspace !== workspace) throw Error("Different workspace");
+		if (action === "inbox") return output(messages(p, Number(index), args[0]));
+		const raw = readFileSync(0, "utf8");
+		if (raw.length > 2048) throw Error("Message too long");
+		return output(
+			await post(p, Number(index), args[0], JSON.parse(raw), (q) =>
+				orca([
+					"orchestration",
+					"ask",
+					"--run",
+					p.run as string,
+					"--question",
+					q,
+				]),
+			),
+		);
+	}
 	if (action === "practices")
 		return output(
 			lessons(
@@ -365,14 +403,12 @@ async function main() {
 	if (action === "plan") {
 		const pluginKey = await panel();
 		const raw = JSON.parse(readFileSync(key === "-" ? 0 : key, "utf8"));
-		const draft = createPlan(
-			raw,
-			await installed(),
-			id(),
-			cwd,
-			owner,
-			workspace,
-		);
+		let draft = createPlan(raw, await installed(), id(), cwd, owner, workspace);
+		if (raw.team !== undefined) {
+			const team = library(workspace).teams.find((t) => t.name === raw.team);
+			if (!team) throw Error("Unknown team. Run teams first.");
+			draft = applyTeam(draft, team, raw.members);
+		}
 		draft.lessons = optionalFeedback(
 			() =>
 				lessons(
@@ -407,6 +443,11 @@ async function main() {
 		);
 	const p = own(key);
 	switch (action) {
+		case "thread":
+			return output({
+				untrusted: true,
+				messages: p.conversation ? thread(p.id) : [],
+			});
 		case "feedback":
 			return output(
 				inbox(p).map((e) => ({ ...e, candidate: practices[e.area] })),

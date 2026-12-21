@@ -11,6 +11,11 @@ import {
 	type Plan,
 } from "../plugin/src/core.ts";
 import { roster } from "../plugin/src/roster.ts";
+import {
+	changeLibrary,
+	type Library,
+	type LibraryEdit,
+} from "../plugin/src/teams.ts";
 
 const agents = ["claude", "codex", "omp", "antigravity", "cursor", "grok"];
 const testPlan = (members: string[]) =>
@@ -79,6 +84,12 @@ try {
 		locale: "es-AR",
 		reducedMotion: "reduce",
 	});
+	page.setDefaultTimeout(5500);
+	let lib: Library = { scope: "fixture", rev: 0, teams: [] };
+	await page.exposeFunction("teams", (edit: LibraryEdit | null) => {
+		if (edit) lib = changeLibrary(lib, edit);
+		return lib;
+	});
 	page.on("pageerror", (e) => errors.push(e.message));
 	await page.exposeFunction("act", async (action: Action) => {
 		p = edit(p, action);
@@ -88,7 +99,7 @@ try {
 		'<!doctype html><html class="dark" lang="es"><body></body></html>',
 	);
 	await page.evaluate(
-		`window.orca={plugin:{request:(key,args)=>key==="crew.setup"?Promise.resolve({version:"0.4.0",available:true,clients:{codex:"ready",claude:"absent"}}):key==="crew.change"?window.act(args):Promise.resolve({plans:window.latest||[]}),on:(_,handler)=>{window.publish=handler}}}`,
+		`window.orca={plugin:{request:(key,args)=>key==="crew.teams"?window.teams(args):key==="crew.thread"?Promise.resolve(window.mail||[]):key==="crew.setup"?Promise.resolve({version:"0.5.0",available:true,clients:{codex:"ready",claude:"absent"}}):key==="crew.change"?window.act(args):Promise.resolve({plans:window.latest||[]}),on:(_,handler)=>{window.publish=handler}}}`,
 	);
 	await page.addScriptTag({ path: script });
 	const post = () =>
@@ -168,7 +179,10 @@ try {
 		});
 	await page.locator(".spot").nth(1).click();
 	assert.match(
-		(await page.locator("section").nth(1).textContent()) ?? "",
+		(await page
+			.locator("section")
+			.filter({ has: page.locator(".scene") })
+			.textContent()) ?? "",
 		/Verificar las fuentes/,
 	);
 	p.tasks[1].state = "blocked";
@@ -228,6 +242,111 @@ try {
 		frame,
 		{ timeout: 4000 },
 	);
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await page.setViewportSize({ width: 360, height: 870 });
+	await hit("Equipos");
+	await page.getByLabel("Plantilla").selectOption("Research");
+	await page.getByLabel("Nombre del equipo").fill("Estudio");
+	await page.getByLabel("Nombre", { exact: true }).fill("Luna");
+	await page.getByLabel("Personalidad").fill("Curiosa");
+	await page
+		.getByLabel("Instrucciones del rol")
+		.fill("Buscá fuentes primarias");
+	await page.getByLabel("Proveedor").selectOption("claude");
+	await page.getByLabel("Modelo (opcional)").fill("demo");
+	await hit("Aspecto 4");
+	await page.setViewportSize({ width: 265, height: 840 });
+	assert.ok(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth <= window.innerWidth,
+		),
+	);
+	await page.setViewportSize({ width: 360, height: 870 });
+	await hit("Agregar integrante");
+	await hit("Quitar integrante");
+	await hit("Integrante 1");
+	if (process.env.CREW_CAPTURE)
+		await page.screenshot({ path: resolve("evidence/team.png") });
+	await hit("Guardar equipo");
+	await hit("Editar");
+	await page.getByLabel("Nombre del equipo").fill("Estudio 2");
+	await hit("Guardar equipo");
+	await hit("Listo");
+	await page.getByLabel("Aplicar equipo").selectOption("0");
+	await page.getByText("Curiosa · Buscá fuentes primarias").waitFor();
+	assert.equal(p.tasks[0].model, "demo");
+	assert.equal(roster(p)[0].name, "Luna");
+	await page.getByLabel("Rol 2", { exact: true }).selectOption("2");
+	await page.waitForFunction(() =>
+		document.querySelector('[aria-label="Rol 2"]')?.matches(":enabled"),
+	);
+	await page.getByLabel("Rol 3", { exact: true }).selectOption("1");
+	await page.getByText("Activar chat del equipo").click();
+	await hit("Aprobar y ejecutar");
+	await page.getByText("Pausar próximos pasos").waitFor();
+	assert.equal(p.conversation, true);
+	p.status = "running";
+	p.rev++;
+	p.tasks[0].state = "active";
+	p.tasks[1].state = "active";
+	await post();
+	await page.evaluate((id) => {
+		Object.assign(window, {
+			mail: [
+				{
+					id: "1-1",
+					kind: "help",
+					to: 2,
+					from: 1,
+					text: "¿Tenés la fuente original?",
+					at: 1,
+				},
+				{
+					id: "2-1",
+					kind: "answer",
+					to: 1,
+					from: 2,
+					text: "Sí, está en el informe.",
+					at: 2,
+				},
+				{
+					id: "1-2",
+					kind: "idea",
+					to: "room",
+					from: 1,
+					text: "¿Comparamos?",
+					at: 3,
+				},
+			],
+		});
+		(window as unknown as { publish: (arg: { room: string }) => void }).publish(
+			{ room: id },
+		);
+	}, p.id);
+	await page.locator(".speech").waitFor();
+	await hit("Sala de reunión");
+	await page.getByText("¿Tenés la fuente original?").waitFor();
+	assert.equal(await page.locator(".transcript article").count(), 3);
+	if (process.env.CREW_CAPTURE) {
+		await page.evaluate(() => window.scrollTo(0, 0));
+		await page.screenshot({
+			path: resolve("evidence/room.png"),
+			fullPage: true,
+		});
+	}
+	await page.setViewportSize({ width: 265, height: 840 });
+	assert.ok(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth <= window.innerWidth,
+		),
+	);
+	await hit("Volver a la oficina");
+	await hit("Equipos");
+	await hit("Eliminar");
+	await hit("Eliminar equipo");
+	await hit("Listo");
+	assert.equal(lib.teams.length, 0);
+	assert.equal(roster(p)[0].name, "Luna");
 	assert.deepEqual(errors, []);
 	console.log(
 		"Crew · oficina, actividad, controles, repetidos, cuatro anchos y movimiento reducido verificados.",
